@@ -12,3 +12,13 @@ BEGIN
     );
   END LOOP;
 END $$;
+--> statement-breakpoint
+-- Databases set up per docs/database.md run the app as tecler_app: give it the new schema too.
+DO $$
+BEGIN
+  IF EXISTS (SELECT FROM pg_roles WHERE rolname = 'tecler_app') THEN
+    GRANT USAGE ON SCHEMA analytics TO tecler_app;
+    GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA analytics TO tecler_app;
+    ALTER DEFAULT PRIVILEGES IN SCHEMA analytics GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO tecler_app;
+  END IF;
+END $$;
