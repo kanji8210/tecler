@@ -1,0 +1,30 @@
+{
+  "name": "@tecler/module-analytics",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "src/index.ts",
+  "types": "src/index.ts",
+  "exports": {
+    ".": "./src/index.ts",
+    "./server": "./src/server.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@tecler/db": "workspace:*",
+    "@tecler/platform": "workspace:*",
+    "zod": "^4.1.0"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "^0.6.0",
+    "@tecler/module-inventory": "workspace:*",
+    "@tecler/module-pos": "workspace:*",
+    "@types/node": "^22.20.8",
+    "drizzle-orm": "^0.45.0",
+    "typescript": "^5.9.0",
+    "vitest": "^2.1.0"
+  }
+}

@@ -2,11 +2,11 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
-  Boxes, LayoutDashboard, Network, Package, Plug, Receipt, ScrollText, ShoppingCart, Users, type LucideIcon,
+  Boxes, ChartLine, ClipboardList, LayoutDashboard, Network, Package, Plug, Receipt, ScrollText, ShoppingCart, Users, type LucideIcon,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
-const icons: Record<string, LucideIcon> = { LayoutDashboard, ShoppingCart, Receipt, Package, Boxes, Users, Network, Plug, ScrollText };
+const icons: Record<string, LucideIcon> = { LayoutDashboard, ShoppingCart, Receipt, Package, Boxes, Users, Network, Plug, ScrollText, ChartLine, ClipboardList };
 
 export interface NavGroup {
   label: string;
@@ -15,7 +15,10 @@ export interface NavGroup {
 
 export function SidebarNav({ groups }: { groups: NavGroup[] }) {
   const path = usePathname();
-  const isActive = (href: string) => (href === "/app" ? path === "/app" : path.startsWith(href));
+  // The longest matching link wins, so /app/analytics/reorder doesn't also light up /app/analytics.
+  const hrefs = groups.flatMap((g) => g.items.map((i) => i.href));
+  const best = hrefs.filter((h) => (h === "/app" ? path === "/app" : path === h || path.startsWith(`${h}/`))).sort((a, b) => b.length - a.length)[0];
+  const isActive = (href: string) => href === best;
   return (
     <nav aria-label="Main" className="flex flex-col gap-5">
       {groups.map((g) => (

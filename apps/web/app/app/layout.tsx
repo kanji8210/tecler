@@ -7,7 +7,7 @@ import { SignOut } from "@/components/sign-out";
 import { registry } from "@/lib/modules";
 import { requireShop } from "@/lib/session";
 
-const GROUP_LABEL: Record<string, string> = { dashboard: "Overview", pos: "Sell", inventory: "Stock", settings: "Settings" };
+const GROUP_LABEL: Record<string, string> = { dashboard: "Overview", pos: "Sell", inventory: "Stock", analytics: "Insights", settings: "Settings" };
 
 export default async function BackOfficeLayout({ children }: { children: ReactNode }) {
   const shop = await requireShop();

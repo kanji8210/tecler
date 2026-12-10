@@ -43,6 +43,7 @@ Modelled on Odoo: each module declares access levels (none, read, user, manager,
 | `modules/pos` | Sales, payments, invoice counters, sync input validation |
 | `modules/inventory` | Products and the stock movement ledger |
 | `modules/settings` | Users, departments, access rights, integrations (encrypted keys), audit log |
+| `modules/analytics` | Product performance, ABC/XYZ grades, demand forecasts, reorder suggestions ([analytics.md](analytics.md)) |
 | `packages/platform` | Module registry, plans and role permissions |
 | `packages/db` | Drizzle schema, SQL migrations, `withTenant` |
 | `packages/core` | Shared types and tax calculations, with tests |

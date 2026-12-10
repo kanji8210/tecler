@@ -10,6 +10,7 @@ TECLER uses one Postgres database for every shop. Each shop is an `organization`
 | `core` | `org_settings`, `branches`, `events` (outbox), `audit_log` (append-only), `departments`, `staff`, `staff_branches`, `staff_access`, `integrations` (encrypted keys) |
 | `inventory` | `products`, `stock_movements`, view `stock_levels` |
 | `pos` | `sales`, `sale_lines`, `payments`, `invoice_counters` |
+| `analytics` | `product_day` (daily facts), `forecast`, `reorder_rules` |
 
 ## Row-level security
 
@@ -35,10 +36,10 @@ create role tecler_app login password 'change-me';
 After `pnpm db:migrate` (run with the owner's URL), grant the app role access:
 
 ```sql
-grant usage on schema core, inventory, pos to tecler_app;
-grant select, insert, update, delete on all tables in schema public, core, inventory, pos to tecler_app;
+grant usage on schema core, inventory, pos, analytics to tecler_app;
+grant select, insert, update, delete on all tables in schema public, core, inventory, pos, analytics to tecler_app;
 grant usage, select on all sequences in schema core, inventory, pos to tecler_app;
-alter default privileges in schema core, inventory, pos grant select, insert, update, delete on tables to tecler_app;
+alter default privileges in schema core, inventory, pos, analytics grant select, insert, update, delete on tables to tecler_app;
 ```
 
 Then point the app's `DATABASE_URL` at `tecler_app`.
