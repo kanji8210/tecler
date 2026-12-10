@@ -7,7 +7,7 @@ TECLER uses one Postgres database for every shop. Each shop is an `organization`
 | Schema | Tables |
 | --- | --- |
 | `public` | Better Auth: `user`, `session`, `account`, `verification`, `organization`, `member`, `invitation` |
-| `core` | `org_settings`, `branches`, `events` (outbox), `audit_log` |
+| `core` | `org_settings`, `branches`, `events` (outbox), `audit_log` (append-only), `departments`, `staff`, `staff_branches`, `staff_access`, `integrations` (encrypted keys) |
 | `inventory` | `products`, `stock_movements`, view `stock_levels` |
 | `pos` | `sales`, `sale_lines`, `payments`, `invoice_counters` |
 

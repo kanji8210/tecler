@@ -1,7 +1,7 @@
 /** Platform core: shop settings, branches, events (outbox) and audit log. */
 import { sql } from "drizzle-orm";
-import { bigserial, boolean, index, jsonb, pgSchema, text, timestamp, uuid } from "drizzle-orm/pg-core";
-import { organization } from "./auth";
+import { bigserial, boolean, index, jsonb, numeric, pgSchema, primaryKey, text, timestamp, uuid, type AnyPgColumn } from "drizzle-orm/pg-core";
+import { organization, user } from "./auth";
 
 export const core = pgSchema("core");
 
@@ -54,4 +54,87 @@ export const auditLog = core.table(
     at: timestamp("at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index("audit_org_idx").on(t.orgId, t.at)],
+);
+
+/** Departments, like Odoo's: a tree (Sales floor > Tills), each with an optional manager. */
+export const departments = core.table(
+  "departments",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    orgId: text("org_id").notNull().references(() => organization.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    parentId: uuid("parent_id").references((): AnyPgColumn => departments.id, { onDelete: "set null" }),
+    managerUserId: text("manager_user_id").references(() => user.id, { onDelete: "set null" }),
+    active: boolean("active").notNull().default(true),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("departments_org_idx").on(t.orgId)],
+);
+
+/**
+ * A person's working profile in one shop (the login itself is Better Auth's user + member).
+ * Limits left empty use the role's defaults.
+ */
+export const staff = core.table(
+  "staff",
+  {
+    orgId: text("org_id").notNull().references(() => organization.id, { onDelete: "cascade" }),
+    userId: text("user_id").notNull().references(() => user.id, { onDelete: "cascade" }),
+    departmentId: uuid("department_id").references(() => departments.id, { onDelete: "set null" }),
+    jobTitle: text("job_title"),
+    phone: text("phone"),
+    /** scrypt hash of the 4 to 6 digit till PIN. */
+    pinHash: text("pin_hash"),
+    allBranches: boolean("all_branches").notNull().default(false),
+    discountMaxPct: numeric("discount_max_pct", { precision: 5, scale: 2 }),
+    refundMax: numeric("refund_max", { precision: 14, scale: 2 }),
+    active: boolean("active").notNull().default(true),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.orgId, t.userId] })],
+);
+
+/** Branches a person works in (ignored when staff.all_branches is true). */
+export const staffBranches = core.table(
+  "staff_branches",
+  {
+    orgId: text("org_id").notNull(),
+    userId: text("user_id").notNull().references(() => user.id, { onDelete: "cascade" }),
+    branchId: uuid("branch_id").notNull().references(() => branches.id, { onDelete: "cascade" }),
+  },
+  (t) => [primaryKey({ columns: [t.orgId, t.userId, t.branchId] })],
+);
+
+/** Per-module access overrides, like Odoo's access rights tab. Missing rows use the role default. */
+export const staffAccess = core.table(
+  "staff_access",
+  {
+    orgId: text("org_id").notNull(),
+    userId: text("user_id").notNull().references(() => user.id, { onDelete: "cascade" }),
+    moduleId: text("module_id").notNull(),
+    level: text("level").notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.orgId, t.userId, t.moduleId] })],
+);
+
+/**
+ * A shop's connection to an outside service (M-Pesa, Pesapal, eTIMS, SMS).
+ * `config` holds non-secret settings; `secrets` is AES-256-GCM ciphertext, never plain keys.
+ */
+export const integrations = core.table(
+  "integrations",
+  {
+    orgId: text("org_id").notNull().references(() => organization.id, { onDelete: "cascade" }),
+    provider: text("provider").notNull(),
+    enabled: boolean("enabled").notNull().default(false),
+    config: jsonb("config").$type<Record<string, string>>().notNull().default({}),
+    secrets: text("secrets"),
+    lastTestOk: boolean("last_test_ok"),
+    lastTestMessage: text("last_test_message"),
+    lastTestedAt: timestamp("last_tested_at", { withTimezone: true }),
+    updatedBy: text("updated_by"),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.orgId, t.provider] })],
 );

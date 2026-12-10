@@ -1,12 +1,18 @@
 import { createAccessControl } from "better-auth/plugins/access";
 import { defaultStatements, adminAc, ownerAc, memberAc } from "better-auth/plugins/organization/access";
 
-/** Shop roles. Fine-grained module permissions live in each module's manifest. */
+/**
+ * Better Auth roles: only decide who may manage the organization record itself.
+ * Day-to-day rights (selling, stock, settings) come from the module registry:
+ * role defaults plus the owner's per-user overrides (see @tecler/platform).
+ */
 export const ac = createAccessControl({ ...defaultStatements });
 
-export const owner = ac.newRole({ ...ownerAc.statements });
-export const admin = ac.newRole({ ...adminAc.statements });
-export const manager = ac.newRole({ ...memberAc.statements });
-export const cashier = ac.newRole({ ...memberAc.statements });
-
-export const roles = { owner, admin, manager, cashier };
+export const roles = {
+  owner: ac.newRole({ ...ownerAc.statements }),
+  manager: ac.newRole({ ...adminAc.statements }),
+  supervisor: ac.newRole({ ...memberAc.statements }),
+  cashier: ac.newRole({ ...memberAc.statements }),
+  stock_clerk: ac.newRole({ ...memberAc.statements }),
+  accountant: ac.newRole({ ...memberAc.statements }),
+};

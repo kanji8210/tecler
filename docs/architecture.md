@@ -31,6 +31,10 @@ Modules do not import each other's tables to react to things. They write events 
 
 The registry in `apps/web/lib/modules.ts` decides which modules a shop sees, from its plan (`duka`, `biashara`, `supermarket`) and `core.org_settings.enabled_modules`.
 
+## Access rights
+
+Modelled on Odoo: each module declares access levels (none, read, user, manager, admin), what they mean, and a default per role. A person's level in a module is the owner's override if set, otherwise the role default; owners are admin everywhere. Menus and `can(shop, "pos.refund")` checks come from the registry. See [conception/05-users-and-access.md](conception/05-users-and-access.md).
+
 ## Repo layout
 
 | Path | What |
@@ -38,6 +42,7 @@ The registry in `apps/web/lib/modules.ts` decides which modules a shop sees, fro
 | `apps/web` | Next.js 16 app: back office, offline till (`/till`), auth and sync API routes, Serwist service worker |
 | `modules/pos` | Sales, payments, invoice counters, sync input validation |
 | `modules/inventory` | Products and the stock movement ledger |
+| `modules/settings` | Users, departments, access rights, integrations (encrypted keys), audit log |
 | `packages/platform` | Module registry, plans and role permissions |
 | `packages/db` | Drizzle schema, SQL migrations, `withTenant` |
 | `packages/core` | Shared types and tax calculations, with tests |

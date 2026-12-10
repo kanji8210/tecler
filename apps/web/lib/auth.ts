@@ -4,6 +4,7 @@ import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { nextCookies } from "better-auth/next-js";
 import { organization } from "better-auth/plugins";
 import { account, branches, getDb, invitation, member, orgSettings, organization as orgTable, session, user, verification, withTenant } from "@tecler/db";
+import { seedShop } from "@tecler/module-settings/server";
 import { ac, roles } from "./permissions";
 
 function createAuth() {
@@ -21,11 +22,13 @@ function createAuth() {
         roles,
         creatorRole: "owner",
         organizationHooks: {
-          // Every new shop gets its settings row and a head-office branch.
-          afterCreateOrganization: async ({ organization: org }) => {
+          // Every new shop gets settings, a head-office branch, default departments
+          // and the creator's owner profile.
+          afterCreateOrganization: async ({ organization: org, user: creator }) => {
             await withTenant(db, org.id, async (tx) => {
               await tx.insert(orgSettings).values({ orgId: org.id }).onConflictDoNothing();
               await tx.insert(branches).values({ orgId: org.id, name: "Main branch", etimsBranchId: "00" });
+              await seedShop(tx, org.id, creator.id);
             });
           },
         },

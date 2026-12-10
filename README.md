@@ -12,8 +12,10 @@ Phase 1, the foundation. What works today:
 
 - **One app for every device.** A Next.js 16 PWA that installs on phones, tablets, laptops and POS terminals.
 - **Offline till** at `/till`. Products are cached on the device, sales are saved locally with a UUID and pushed to the server when the internet is back. Retries are safe. Without a database or sign-in it runs in demo mode.
-- **Shops, users and roles.** Sign up, create a shop, invite staff. Roles are owner, admin, manager and cashier.
-- **Back office.** Dashboard, products with opening stock, stock levels and sales.
+- **Users and access, Odoo-style.** The owner adds staff with a role (owner, manager, supervisor, cashier, stock clerk, accountant), a department, branches, a till PIN, discount and refund limits, and per-app access rights. Every change goes to an audit log that can't be edited.
+- **Dashboard.** Today's sales against yesterday, 7-day trend, payment mix, recent sales, low-stock alerts, setup checklist and quick actions.
+- **Integrations.** Each shop connects its own M-Pesa (Daraja), Pesapal, card terminal, KRA eTIMS and SMS accounts. Keys are encrypted, and M-Pesa, Pesapal and SMS keys have a live connection test.
+- **Back office.** Products with opening stock and reorder alerts, stock levels and sales.
 - **Modules.** POS and Inventory are live. Procurement, CRM, Analytics and Accounting are registered as "coming soon" and switch on by plan.
 - **Postgres with row-level security.** One database, every table scoped to a shop. Tested so one shop can never read or write another's data.
 - **Tax engine** for eTIMS tax types A to E, gapless invoice numbers per branch, credit notes instead of deletes.
@@ -41,6 +43,7 @@ See [docs/database.md](docs/database.md) for the database role setup.
 apps/web            Next.js app: back office, till, API routes, service worker
 modules/pos         Sales, payments, invoice numbers, sync
 modules/inventory   Products, stock ledger, stock levels
+modules/settings    Users, departments, access rights, integrations, audit log
 packages/platform   Module registry: plans, dependencies, permissions, navigation
 packages/db         Drizzle schema, migrations, tenant helper
 packages/core       Tax and sale totals (shared by till and server)
@@ -52,6 +55,7 @@ packages/payments   Payment gateway interface and M-Pesa adapter
 
 - [Architecture](docs/architecture.md)
 - [Database and security](docs/database.md)
+- [Conception documents](docs/conception/README.md)
 - [Tax and market requirements](docs/research.md)
 - [Brand](brand/README.md)
 

@@ -1,21 +1,28 @@
 import { ModuleRegistry, defineModule } from "@tecler/platform";
 import { posModule } from "@tecler/module-pos";
 import { inventoryModule } from "@tecler/module-inventory";
+import { settingsModule } from "@tecler/module-settings";
+
+const soon = (id: string, name: string, description: string, minPlan: "duka" | "biashara" | "supermarket") =>
+  defineModule({ id, name, description, minPlan, defaults: {}, permissions: {}, nav: [], status: "coming_soon" });
 
 /** Every module the platform knows about. New modules register here. */
 export const registry = new ModuleRegistry([
   defineModule({
     id: "dashboard",
     name: "Dashboard",
-    description: "Today's sales and alerts.",
+    description: "Today's sales, payments, stock alerts and setup steps.",
     minPlan: "duka",
-    permissions: {},
-    nav: [{ label: "Dashboard", href: "/app", icon: "LayoutDashboard", roles: ["owner", "admin", "manager"] }],
+    core: true,
+    defaults: { manager: "user", supervisor: "user", accountant: "read", cashier: "read", stock_clerk: "read" },
+    permissions: { "dashboard.view": "read", "dashboard.money": "user" },
+    nav: [{ label: "Dashboard", href: "/app", icon: "LayoutDashboard", minLevel: "read" }],
   }),
   posModule,
   inventoryModule,
-  defineModule({ id: "procurement", name: "TECLER Procurement", description: "Suppliers and purchase orders.", minPlan: "biashara", permissions: {}, nav: [], status: "coming_soon" }),
-  defineModule({ id: "crm", name: "TECLER CRM", description: "Customers, credit book and loyalty.", minPlan: "duka", permissions: {}, nav: [], status: "coming_soon" }),
-  defineModule({ id: "analytics", name: "TECLER Analytics", description: "Trends, forecasts and reorder suggestions.", minPlan: "duka", permissions: {}, nav: [], status: "coming_soon" }),
-  defineModule({ id: "accounting", name: "TECLER Accounting", description: "Ledger and financial statements.", minPlan: "supermarket", permissions: {}, nav: [], status: "coming_soon" }),
+  settingsModule,
+  soon("procurement", "TECLER Procurement", "Suppliers and purchase orders.", "biashara"),
+  soon("crm", "TECLER CRM", "Customers, credit book and loyalty.", "duka"),
+  soon("analytics", "TECLER Analytics", "Trends, forecasts and reorder suggestions.", "duka"),
+  soon("accounting", "TECLER Accounting", "Ledger and financial statements.", "supermarket"),
 ]);

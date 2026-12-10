@@ -28,6 +28,7 @@ export function ProductForm() {
       </div>
       <div className="flex flex-col gap-1.5"><Label htmlFor="unit">Unit</Label><Input id="unit" name="unit" defaultValue="pc" /></div>
       <div className="flex flex-col gap-1.5"><Label htmlFor="openingStock">Opening stock</Label><Input id="openingStock" name="openingStock" type="number" step="0.001" min="0" defaultValue="0" /></div>
+      <div className="flex flex-col gap-1.5"><Label htmlFor="reorderLevel">Alert me below</Label><Input id="reorderLevel" name="reorderLevel" type="number" step="1" min="0" placeholder="e.g. 5" /></div>
       <div className="flex items-end"><Button type="submit" disabled={pending} className="w-full">{pending ? "Saving…" : "Add product"}</Button></div>
       {state.error && <p role="alert" className="text-sm text-red-700 sm:col-span-3">{state.error}</p>}
       {state.ok && <p role="status" className="text-sm text-teal sm:col-span-3">Product added.</p>}

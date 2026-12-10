@@ -1,40 +1,39 @@
 import { NextResponse } from "next/server";
-import { headers } from "next/headers";
-import { and, branches, eq, getDb, hasDatabase, member, withTenant } from "@tecler/db";
+import { getDb, withTenant } from "@tecler/db";
 import { listProducts, stockLevels } from "@tecler/module-inventory/server";
-import { getAuth } from "@/lib/auth";
+import { can, loadShop } from "@/lib/session";
 
 export const dynamic = "force-dynamic";
 
+const STATUS = { no_database: 503, signed_out: 401, no_shop: 403, disabled: 403 } as const;
+
 /** Everything a till needs to sell offline: branch, products, prices and stock. */
 export async function GET() {
-  if (!hasDatabase()) return NextResponse.json({ error: "no_database" }, { status: 503 });
-  const s = await getAuth().api.getSession({ headers: await headers() });
-  const orgId = s?.session.activeOrganizationId;
-  if (!s || !orgId) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
+  const shop = await loadShop();
+  if (typeof shop === "string") return NextResponse.json({ error: shop }, { status: STATUS[shop] });
+  if (!can(shop, "pos.sell")) return NextResponse.json({ error: "forbidden" }, { status: 403 });
+  if (!shop.branchId) return NextResponse.json({ error: "no_branch" }, { status: 403 });
 
-  const db = getDb();
-  const [m] = await db.select().from(member).where(and(eq(member.organizationId, orgId), eq(member.userId, s.user.id))).limit(1);
-  if (!m) return NextResponse.json({ error: "forbidden" }, { status: 403 });
-
-  const data = await withTenant(db, orgId, async (tx) => {
-    const [branch] = await tx.select().from(branches).orderBy(branches.createdAt).limit(1);
-    const products = await listProducts(tx);
-    const levels = branch ? await stockLevels(tx, branch.id) : new Map<string, number>();
-    return {
-      branchId: branch?.id ?? null,
-      products: products.map((p) => ({
-        id: p.id,
-        name: p.name,
-        barcode: p.barcode,
-        itemCode: p.itemCode ?? "",
-        classCode: p.classCode ?? "",
-        taxType: p.taxType,
-        unit: p.unit,
-        unitPrice: Number(p.unitPrice),
-        onHand: levels.get(p.id) ?? 0,
-      })),
-    };
+  const products = await withTenant(getDb(), shop.orgId, async (tx) => {
+    const rows = await listProducts(tx);
+    const levels = await stockLevels(tx, shop.branchId);
+    return rows.map((p) => ({
+      id: p.id,
+      name: p.name,
+      barcode: p.barcode,
+      itemCode: p.itemCode ?? "",
+      classCode: p.classCode ?? "",
+      taxType: p.taxType,
+      unit: p.unit,
+      unitPrice: Number(p.unitPrice),
+      onHand: levels.get(p.id) ?? 0,
+    }));
   });
-  return NextResponse.json({ ...data, cashier: s.user.name, syncedAt: new Date().toISOString() });
+  return NextResponse.json({
+    branchId: shop.branchId,
+    products,
+    cashier: shop.userName,
+    limits: shop.limits,
+    syncedAt: new Date().toISOString(),
+  });
 }

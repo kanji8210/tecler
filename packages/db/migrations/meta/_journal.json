@@ -15,6 +15,34 @@
       "when": 1796912729835,
       "tag": "0001_row_level_security",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796929838410,
+      "tag": "0002_staff_and_departments",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1796929839313,
+      "tag": "0003_staff_rls",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1796930034608,
+      "tag": "0004_integrations",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1796930035433,
+      "tag": "0005_integrations_rls",
+      "breakpoints": true
     }
   ]
 }

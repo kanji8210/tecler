@@ -1,20 +1,30 @@
 /**
  * TECLER module system. Every business module (POS, Inventory, Procurement, ...)
- * describes itself with a manifest; the apps build menus, permissions and plan
+ * describes itself with a manifest; the apps build menus, access rights and plan
  * gating from the registry instead of hard-coding modules.
  */
+import { atLeast, type AccessContext, type AccessLevel, type Role } from "./access";
+
+export * from "./access";
 
 export type Plan = "duka" | "biashara" | "supermarket";
-export type Role = "owner" | "admin" | "manager" | "cashier";
 
 export const PLAN_ORDER: Plan[] = ["duka", "biashara", "supermarket"];
+
+/** Staff limits per plan (excluding owners). Infinity means no limit. */
+export const PLAN_LIMITS: Record<Plan, { staff: number; branches: number; customRoles: boolean }> = {
+  duka: { staff: 3, branches: 1, customRoles: false },
+  biashara: { staff: 25, branches: 5, customRoles: false },
+  supermarket: { staff: Infinity, branches: Infinity, customRoles: true },
+};
 
 export interface NavItem {
   label: string;
   href: string;
   /** lucide-react icon name */
   icon: string;
-  roles?: Role[];
+  /** Lowest access level in this module that shows the item. Default "read". */
+  minLevel?: AccessLevel;
 }
 
 export interface ModuleManifest {
@@ -25,8 +35,14 @@ export interface ModuleManifest {
   minPlan: Plan;
   /** Modules that must be enabled first. */
   requires?: string[];
-  /** Permissions this module adds, e.g. "pos.sell", "inventory.adjust". */
-  permissions: Record<string, Role[]>;
+  /** Always on, cannot be switched off (dashboard, settings). */
+  core?: boolean;
+  /** What each access level means in this module, shown on the user screen. */
+  levels?: Partial<Record<AccessLevel, string>>;
+  /** Default access level per role. Roles not listed get "none"; owners always get "admin". */
+  defaults: Partial<Record<Role, AccessLevel>>;
+  /** Permissions this module adds and the lowest level that holds them, e.g. "pos.refund": "manager". */
+  permissions: Record<string, AccessLevel>;
   nav: NavItem[];
   /** Events this module publishes. */
   publishes?: string[];
@@ -65,21 +81,39 @@ export class ModuleRegistry {
     return this.all().filter((m) => m.status !== "coming_soon" && PLAN_ORDER.indexOf(m.minPlan) <= rank);
   }
 
-  /** Modules actually active for a shop: enabled, allowed by plan, dependencies met. */
+  /** Modules actually active for a shop: core or enabled, allowed by plan, dependencies met. */
   active(plan: Plan, enabled: string[]): ModuleManifest[] {
-    const allowed = new Set(this.availableFor(plan).map((m) => m.id));
-    const on = new Set(enabled.filter((id) => allowed.has(id)));
+    const available = this.availableFor(plan);
+    const on = new Set(available.filter((m) => m.core || enabled.includes(m.id)).map((m) => m.id));
     return this.all().filter((m) => on.has(m.id) && (m.requires ?? []).every((r) => on.has(r)));
   }
 
-  /** Menu for a user, filtered by role. */
-  nav(plan: Plan, enabled: string[], role: Role): NavItem[] {
-    return this.active(plan, enabled).flatMap((m) => m.nav.filter((n) => !n.roles || n.roles.includes(role)));
+  /** A user's level in one module: owners are admin everywhere, otherwise override or role default. */
+  level(ctx: AccessContext, moduleId: string): AccessLevel {
+    if (ctx.role === "owner") return "admin";
+    const m = this.get(moduleId);
+    if (!m) return "none";
+    return ctx.overrides?.[moduleId] ?? m.defaults[ctx.role] ?? "none";
   }
 
-  can(plan: Plan, enabled: string[], role: Role, permission: string): boolean {
+  /** Every module's level for a user, for the access-rights screen. */
+  levels(ctx: AccessContext, plan: Plan, enabled: string[]): Record<string, AccessLevel> {
+    return Object.fromEntries(this.active(plan, enabled).map((m) => [m.id, this.level(ctx, m.id)]));
+  }
+
+  /** Menu for a user, filtered by their level in each module. */
+  nav(plan: Plan, enabled: string[], ctx: AccessContext): NavItem[] {
+    return this.active(plan, enabled).flatMap((m) => {
+      const lvl = this.level(ctx, m.id);
+      return m.nav.filter((n) => atLeast(lvl, n.minLevel ?? "read"));
+    });
+  }
+
+  can(plan: Plan, enabled: string[], ctx: AccessContext, permission: string): boolean {
     const moduleId = permission.split(".")[0]!;
     const m = this.active(plan, enabled).find((x) => x.id === moduleId);
-    return Boolean(m?.permissions[permission]?.includes(role));
+    const required = m?.permissions[permission];
+    if (!required) return false;
+    return atLeast(this.level(ctx, moduleId), required);
   }
 }

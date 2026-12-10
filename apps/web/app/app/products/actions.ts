@@ -3,14 +3,13 @@ import { revalidatePath } from "next/cache";
 import { getDb, withTenant } from "@tecler/db";
 import { createProduct, recordMovement } from "@tecler/module-inventory/server";
 import { productInput } from "@tecler/module-inventory";
-import { registry } from "@/lib/modules";
-import { requireShop } from "@/lib/session";
+import { can, requireShop } from "@/lib/session";
 
 export interface FormState { error?: string; ok?: boolean }
 
 export async function addProduct(_: FormState, form: FormData): Promise<FormState> {
   const shop = await requireShop();
-  if (!registry.can(shop.plan, shop.enabledModules, shop.role, "inventory.edit")) return { error: "You don't have permission to add products." };
+  if (!can(shop, "inventory.edit")) return { error: "You don't have permission to add products." };
 
   const parsed = productInput.safeParse({
     name: form.get("name"),
@@ -19,6 +18,7 @@ export async function addProduct(_: FormState, form: FormData): Promise<FormStat
     unit: form.get("unit") || "pc",
     unitPrice: form.get("unitPrice"),
     costPrice: form.get("costPrice") || null,
+    reorderLevel: form.get("reorderLevel") || null,
   });
   if (!parsed.success) return { error: parsed.error.issues.map((i) => i.message).join(", ") };
   const opening = Number(form.get("openingStock") || 0);
