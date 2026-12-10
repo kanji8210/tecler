@@ -7,3 +7,6 @@ dev-dist/
 *.log
 .DS_Store
 coverage/
+.turbo/
+.next/
+next-env.d.ts

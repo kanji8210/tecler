@@ -8,15 +8,20 @@
     "node": ">=22"
   },
   "scripts": {
-    "dev:web": "pnpm --filter @tecler/web dev",
-    "dev:api": "pnpm --filter @tecler/api dev",
-    "build": "pnpm -r build",
-    "typecheck": "pnpm -r typecheck",
-    "test": "pnpm -r test"
+    "dev": "turbo dev --filter=@tecler/web",
+    "build": "turbo build",
+    "typecheck": "turbo typecheck",
+    "test": "turbo test",
+    "db:generate": "pnpm --filter @tecler/db generate",
+    "db:migrate": "pnpm --filter @tecler/db migrate"
   },
   "pnpm": {
     "onlyBuiltDependencies": [
       "esbuild"
     ]
+  },
+  "devDependencies": {
+    "turbo": "^2.11.0",
+    "typescript": "^5.9.0"
   }
 }

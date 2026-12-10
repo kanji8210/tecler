@@ -1,0 +1,85 @@
+/** POS module: sales, lines, payments and gapless eTIMS invoice counters. */
+import { char, index, integer, jsonb, numeric, pgSchema, primaryKey, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import { branches } from "./core";
+import { products } from "./inventory";
+
+export const pos = pgSchema("pos");
+
+export const saleStatus = pos.enum("sale_status", ["completed", "credit_note", "void_draft"]);
+export const etimsStatus = pos.enum("etims_status", ["pending", "signed", "rejected", "not_required"]);
+
+export const sales = pos.table(
+  "sales",
+  {
+    /** Generated on the till, so offline sales never clash. */
+    id: uuid("id").primaryKey(),
+    orgId: text("org_id").notNull(),
+    branchId: uuid("branch_id").notNull().references(() => branches.id),
+    deviceId: text("device_id").notNull(),
+    cashierId: text("cashier_id"),
+    status: saleStatus("status").notNull().default("completed"),
+    originalSaleId: uuid("original_sale_id"),
+    buyerPin: text("buyer_pin"),
+    buyerName: text("buyer_name"),
+    totalTaxable: numeric("total_taxable", { precision: 14, scale: 2 }).notNull(),
+    totalTax: numeric("total_tax", { precision: 14, scale: 2 }).notNull(),
+    total: numeric("total", { precision: 14, scale: 2 }).notNull(),
+    soldAt: timestamp("sold_at", { withTimezone: true }).notNull(),
+    syncedAt: timestamp("synced_at", { withTimezone: true }).notNull().defaultNow(),
+    etimsStatus: etimsStatus("etims_status").notNull().default("pending"),
+    etimsInvoiceNo: integer("etims_invoice_no"),
+    etimsReceipt: jsonb("etims_receipt"),
+  },
+  (t) => [
+    index("sales_org_sold_idx").on(t.orgId, t.soldAt),
+    index("sales_etims_pending_idx").on(t.etimsStatus, t.orgId),
+  ],
+);
+
+export const saleLines = pos.table(
+  "sale_lines",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    orgId: text("org_id").notNull(),
+    saleId: uuid("sale_id").notNull().references(() => sales.id, { onDelete: "cascade" }),
+    lineNo: integer("line_no").notNull(),
+    productId: uuid("product_id").references(() => products.id),
+    name: text("name").notNull(),
+    itemCode: text("item_code"),
+    classCode: text("class_code"),
+    taxType: char("tax_type", { length: 1 }).notNull(),
+    unitPrice: numeric("unit_price", { precision: 14, scale: 2 }).notNull(),
+    quantity: numeric("quantity", { precision: 14, scale: 3 }).notNull(),
+    discount: numeric("discount", { precision: 14, scale: 2 }).notNull().default("0"),
+    taxable: numeric("taxable", { precision: 14, scale: 2 }).notNull(),
+    tax: numeric("tax", { precision: 14, scale: 2 }).notNull(),
+    total: numeric("total", { precision: 14, scale: 2 }).notNull(),
+  },
+  (t) => [index("sale_lines_sale_idx").on(t.saleId)],
+);
+
+export const payments = pos.table(
+  "payments",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    orgId: text("org_id").notNull(),
+    saleId: uuid("sale_id").notNull().references(() => sales.id, { onDelete: "cascade" }),
+    method: text("method").notNull(), // cash, mpesa, card, credit
+    amount: numeric("amount", { precision: 14, scale: 2 }).notNull(),
+    providerRef: text("provider_ref"),
+    status: text("status").notNull().default("succeeded"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("payments_sale_idx").on(t.saleId)],
+);
+
+/** One row per branch; locked FOR UPDATE when signing so eTIMS numbers have no gaps. */
+export const invoiceCounters = pos.table(
+  "invoice_counters",
+  {
+    orgId: text("org_id").notNull(),
+    branchId: uuid("branch_id").notNull().references(() => branches.id),
+    nextNo: integer("next_no").notNull().default(1),
+  },
+  (t) => [primaryKey({ columns: [t.orgId, t.branchId] })],
+);
