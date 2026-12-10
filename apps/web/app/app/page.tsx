@@ -2,9 +2,13 @@ import Link from "next/link";
 import { ArrowDownRight, ArrowUpRight, CheckCircle2, Circle, Package, Plug, ShoppingCart, UserPlus } from "lucide-react";
 import { getDb, withTenant } from "@tecler/db";
 import { listIntegrations } from "@tecler/module-settings/integrations";
+import type { Role } from "@tecler/platform";
+import { ROLE_PRESETS } from "@tecler/platform";
+import { AccountantDashboard, CashierDashboard, StockDashboard, SupervisorDashboard } from "@/components/role-dashboards";
 import { Card } from "@/components/ui/card";
 import { loadDashboard } from "@/lib/dashboard";
-import { can, requireShop } from "@/lib/session";
+import { loadAccountant, loadCashier, loadStock, loadSupervisor } from "@/lib/role-dashboards";
+import { can, requireShop, type ShopContext } from "@/lib/session";
 import { cn, kes } from "@/lib/utils";
 
 export const dynamic = "force-dynamic";
@@ -12,9 +16,26 @@ export const dynamic = "force-dynamic";
 const METHOD_LABEL: Record<string, string> = { cash: "Cash", mpesa: "M-Pesa", card: "Card", credit: "Credit" };
 const METHOD_COLOR: Record<string, string> = { mpesa: "bg-teal", cash: "bg-amber", card: "bg-teal-deep", credit: "bg-muted" };
 
-export default async function Dashboard({ searchParams }: { searchParams: Promise<{ denied?: string }> }) {
+/** Roles with a dashboard of their own. Owners and managers see the full one below. */
+const STAFF_VIEWS = ["supervisor", "cashier", "stock_clerk", "accountant"] as const;
+type StaffView = (typeof STAFF_VIEWS)[number];
+const isStaffView = (r: string | undefined): r is StaffView => STAFF_VIEWS.includes(r as StaffView);
+
+const STAFF_INTRO: Record<StaffView, string> = {
+  cashier: "Your sales and takings today.",
+  supervisor: "How the floor is doing today.",
+  stock_clerk: "What needs restocking and what changed.",
+  accountant: "This month's sales, VAT and KRA eTIMS.",
+};
+
+export default async function Dashboard({ searchParams }: { searchParams: Promise<{ denied?: string; as?: string }> }) {
   const shop = await requireShop();
-  const { denied } = await searchParams;
+  const { denied, as } = await searchParams;
+  // Owners can preview what each kind of staff sees with ?as=cashier etc.
+  const preview = shop.role === "owner" && isStaffView(as) ? as : null;
+  const view: StaffView | null = preview ?? (isStaffView(shop.role) ? shop.role : null);
+  if (view) return <StaffDashboard shop={shop} view={view} preview={Boolean(preview)} denied={Boolean(denied)} />;
+
   const showMoney = can(shop, "dashboard.money");
   const { data, integrations } = await withTenant(getDb(), shop.orgId, async (tx) => ({
     data: await loadDashboard(tx, shop.branches.map((b) => b.id)),
@@ -46,6 +67,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
 
   return (
     <div className="mx-auto flex max-w-7xl flex-col gap-6">
+      {shop.role === "owner" && <PreviewBar current={null} />}
       {denied && <p role="alert" className="rounded-lg border border-amber bg-amber/10 p-3 text-sm">You don&apos;t have access to that page. Ask the owner if you need it.</p>}
 
       <header className="flex flex-wrap items-end justify-between gap-4">
@@ -187,5 +209,56 @@ function PaymentMix({ mix, total }: { mix: { method: string; amount: number }[];
         ))}
       </ul>
     </div>
+  );
+}
+
+function greet(name: string) {
+  const hour = Number(new Date().toLocaleString("en-KE", { hour: "numeric", hour12: false, timeZone: "Africa/Nairobi" }));
+  return `${hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening"}, ${name.split(" ")[0]}`;
+}
+
+async function StaffDashboard({ shop, view, preview, denied }: { shop: ShopContext; view: StaffView; preview: boolean; denied: boolean }) {
+  const ids = shop.branches.map((b) => b.id);
+  const body = await withTenant(getDb(), shop.orgId, async (tx) => {
+    switch (view) {
+      case "cashier": return <CashierDashboard data={await loadCashier(tx, shop.userId, ids)} />;
+      case "supervisor": return <SupervisorDashboard data={await loadSupervisor(tx, ids)} />;
+      case "stock_clerk": return <StockDashboard data={await loadStock(tx, ids)} canReorder={can(shop, "analytics.view")} />;
+      case "accountant": return <AccountantDashboard data={await loadAccountant(tx, ids)} />;
+    }
+  });
+  return (
+    <div className="mx-auto flex max-w-7xl flex-col gap-6">
+      {preview && <PreviewBar current={view} />}
+      {denied && <p role="alert" className="rounded-lg border border-amber bg-amber/10 p-3 text-sm">You don&apos;t have access to that page. Ask the owner if you need it.</p>}
+      <header>
+        <p className="text-sm text-muted">
+          {new Date().toLocaleDateString("en-KE", { weekday: "long", day: "numeric", month: "long", timeZone: "Africa/Nairobi" })} · {shop.branches.length === 1 ? shop.branches[0]!.name : `${shop.branches.length} branches`} · {ROLE_PRESETS[view as Role].label}
+        </p>
+        <h1 className="font-display text-3xl font-bold">{greet(shop.userName)}</h1>
+        <p className="mt-1 text-muted">{STAFF_INTRO[view]}</p>
+      </header>
+      {body}
+    </div>
+  );
+}
+
+/** Owner-only strip to switch between the dashboards each role sees. */
+function PreviewBar({ current }: { current: StaffView | null }) {
+  const items: { label: string; href: string; on: boolean }[] = [
+    { label: "Owner & manager", href: "/app", on: current === null },
+    ...STAFF_VIEWS.map((r) => ({ label: ROLE_PRESETS[r].label, href: `/app?as=${r}`, on: current === r })),
+  ];
+  return (
+    <nav aria-label="Preview staff dashboards" className="flex flex-wrap items-center gap-2 text-sm">
+      <span className="text-muted">See the dashboard as:</span>
+      {items.map((i) => (
+        <Link key={i.href} href={i.href} aria-current={i.on ? "page" : undefined}
+          className={cn("rounded-full border px-3 py-1", i.on ? "border-teal bg-teal text-white" : "border-line bg-white hover:bg-mist")}>
+          {i.label}
+        </Link>
+      ))}
+      {current && <span className="text-muted">Preview with your own data. Cashier figures show your own sales.</span>}
+    </nav>
   );
 }
