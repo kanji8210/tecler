@@ -1,0 +1,22 @@
+{
+  "name": "tecler",
+  "private": true,
+  "version": "0.1.0",
+  "description": "TECLER: offline-first, eTIMS-compliant POS and business operating system for Kenyan retailers",
+  "packageManager": "pnpm@10.28.0",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev:web": "pnpm --filter @tecler/web dev",
+    "dev:api": "pnpm --filter @tecler/api dev",
+    "build": "pnpm -r build",
+    "typecheck": "pnpm -r typecheck",
+    "test": "pnpm -r test"
+  },
+  "pnpm": {
+    "onlyBuiltDependencies": [
+      "esbuild"
+    ]
+  }
+}

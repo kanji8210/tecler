@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 80" role="img" aria-label="TECLER">
+  <!-- Receipt E wordmark. Letters use Space Grotesk Bold; a designer should convert text to outlines for production. -->
+  <rect width="300" height="80" fill="#0B3B47"/>
+  <g fill="#FFFFFF" font-family="Space Grotesk, sans-serif" font-weight="700" font-size="60">
+    <text x="20" y="61">T</text>
+    <rect x="58" y="19" width="30" height="8" rx="2"/>
+    <rect x="58" y="36" width="22" height="8" rx="2" fill="#F0A43A"/>
+    <rect x="58" y="53" width="30" height="8" rx="2"/>
+    <text x="94" y="61">CL</text>
+    <rect x="173" y="19" width="30" height="8" rx="2"/>
+    <rect x="173" y="36" width="22" height="8" rx="2" fill="#F0A43A"/>
+    <rect x="173" y="53" width="30" height="8" rx="2"/>
+    <text x="209" y="61">R</text>
+  </g>
+</svg>
