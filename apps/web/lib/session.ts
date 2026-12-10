@@ -27,6 +27,12 @@ export interface ShopContext {
   limits: { discountMaxPct: number; refundMax: number };
 }
 
+/** TECLER_PLAN_OVERRIDE=biashara (or supermarket) unlocks plan features for local testing. */
+function planOverride(): Plan | null {
+  const v = process.env.TECLER_PLAN_OVERRIDE;
+  return v === "duka" || v === "biashara" || v === "supermarket" ? v : null;
+}
+
 export type ShopProblem = "no_database" | "signed_out" | "no_shop" | "disabled";
 
 /** The signed-in user and their active shop, or why there isn't one. */
@@ -54,7 +60,7 @@ export async function loadShop(): Promise<ShopContext | ShopProblem> {
     const [settings] = await tx.select().from(orgSettings).limit(1);
     const all = await tx.select({ id: branches.id, name: branches.name }).from(branches).orderBy(branches.createdAt);
     const allowed = a.allBranches ? all : all.filter((b) => a.branchIds.includes(b.id));
-    const plan = (settings?.plan ?? "duka") as Plan;
+    const plan = planOverride() ?? ((settings?.plan ?? "duka") as Plan);
     const enabledModules = settings?.enabledModules ?? ["pos", "inventory"];
     const access: AccessContext = { role: a.role, overrides: a.overrides };
     return {

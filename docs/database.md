@@ -45,6 +45,10 @@ Then point the app's `DATABASE_URL` at `tecler_app`.
 
 Because the policies are `FORCE`d, the owner role is also filtered unless it is a superuser. Hosted providers (Neon, Supabase, RDS) usually give you a non-superuser owner, so the split above still matters.
 
+## Analytics tables
+
+Migrations `0006_analytics` and `0007_analytics_rls` add `inventory.reorder_rules` and `inventory.demand_forecasts`, both with the same shop isolation policy. They live in the `inventory` schema so the default privileges above already cover them. If your database was set up without `alter default privileges`, run the `grant select, insert, update, delete on all tables` line again after migrating.
+
 ## Background workers
 
 The events worker reads `core.events` for every shop. Give it its own role with `BYPASSRLS`, or loop over shops and run each batch inside `withTenant`. Never give the web app's role `BYPASSRLS`.

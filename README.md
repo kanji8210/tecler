@@ -16,7 +16,8 @@ Phase 1, the foundation. What works today:
 - **Dashboard.** Today's sales against yesterday, 7-day trend, payment mix, recent sales, low-stock alerts, setup checklist and quick actions.
 - **Integrations.** Each shop connects its own M-Pesa (Daraja), Pesapal, card terminal, KRA eTIMS and SMS accounts. Keys are encrypted, and M-Pesa, Pesapal and SMS keys have a live connection test.
 - **Back office.** Products with opening stock and reorder alerts, stock levels and sales.
-- **Modules.** POS and Inventory are live. Procurement, CRM, Analytics and Accounting are registered as "coming soon" and switch on by plan.
+- **Analytics.** Per-product performance (sales speed and trend, margin, GMROI, sell-through, days of stock left, ABC×XYZ grades, dead stock), 14-day demand forecasts with a likely range, and Odoo-style min/max reorder suggestions with a CSV export. Forecasts rebuild nightly. See [docs/analytics.md](docs/analytics.md).
+- **Modules.** POS, Inventory and Analytics are live. Procurement, CRM and Accounting are registered as "coming soon" and switch on by plan.
 - **Postgres with row-level security.** One database, every table scoped to a shop. Tested so one shop can never read or write another's data.
 - **Tax engine** for eTIMS tax types A to E, gapless invoice numbers per branch, credit notes instead of deletes.
 - eTIMS OSCU payload builder and an M-Pesa adapter stub (sandbox, not yet certified).
@@ -55,6 +56,7 @@ packages/payments   Payment gateway interface and M-Pesa adapter
 
 - [Architecture](docs/architecture.md)
 - [Database and security](docs/database.md)
+- [Analytics and forecasting](docs/analytics.md)
 - [Conception documents](docs/conception/README.md)
 - [Tax and market requirements](docs/research.md)
 - [Brand](brand/README.md)
@@ -64,5 +66,5 @@ packages/payments   Payment gateway interface and M-Pesa adapter
 1. eTIMS sandbox: device initialisation, item registration, signing sales, QR receipts
 2. M-Pesa Daraja STK push and payment confirmation
 3. Camera barcode scanning and receipt printing (Bluetooth, USB, network)
-4. Events worker (pg-boss) and the owner analytics dashboard
-5. Procurement and suppliers module
+4. Events worker (pg-boss)
+5. Procurement and suppliers module, with purchase orders made from the reorder list

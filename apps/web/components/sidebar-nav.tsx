@@ -2,11 +2,11 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
-  Boxes, LayoutDashboard, Network, Package, Plug, Receipt, ScrollText, ShoppingCart, Users, type LucideIcon,
+  Boxes, ChartColumn, LayoutDashboard, Network, Package, Plug, Receipt, ScrollText, ShoppingBasket, ShoppingCart, Users, type LucideIcon,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
-const icons: Record<string, LucideIcon> = { LayoutDashboard, ShoppingCart, Receipt, Package, Boxes, Users, Network, Plug, ScrollText };
+const icons: Record<string, LucideIcon> = { ChartColumn, ShoppingBasket, LayoutDashboard, ShoppingCart, Receipt, Package, Boxes, Users, Network, Plug, ScrollText };
 
 export interface NavGroup {
   label: string;
@@ -15,7 +15,10 @@ export interface NavGroup {
 
 export function SidebarNav({ groups }: { groups: NavGroup[] }) {
   const path = usePathname();
-  const isActive = (href: string) => (href === "/app" ? path === "/app" : path.startsWith(href));
+  const matches = (href: string) => (href === "/app" ? path === "/app" : path === href || path.startsWith(`${href}/`));
+  // The most specific matching item wins, so /app/analytics/reorder lights up Reorder only.
+  const best = groups.flatMap((g) => g.items.map((i) => i.href)).filter(matches).sort((a, b) => b.length - a.length)[0];
+  const isActive = (href: string) => href === best;
   return (
     <nav aria-label="Main" className="flex flex-col gap-5">
       {groups.map((g) => (

@@ -1,5 +1,5 @@
 /** Inventory module: products and an append-only stock ledger. */
-import { boolean, char, index, numeric, pgSchema, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { boolean, char, doublePrecision, index, integer, jsonb, numeric, pgSchema, primaryKey, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { branches } from "./core";
 
 export const inventory = pgSchema("inventory");
@@ -65,4 +65,43 @@ export const stockMovements = inventory.table(
     index("stock_mv_org_product_idx").on(t.orgId, t.branchId, t.productId),
     index("stock_mv_reference_idx").on(t.referenceType, t.referenceId),
   ],
+);
+
+/** Odoo-style min/max reorder rule per product and branch. Blank min/max = use the forecast. */
+export const reorderRules = inventory.table(
+  "reorder_rules",
+  {
+    orgId: text("org_id").notNull(),
+    branchId: uuid("branch_id").notNull().references(() => branches.id),
+    productId: uuid("product_id").notNull().references(() => products.id, { onDelete: "cascade" }),
+    minQty: numeric("min_qty", { precision: 14, scale: 3 }),
+    maxQty: numeric("max_qty", { precision: 14, scale: 3 }),
+    leadTimeDays: integer("lead_time_days").notNull().default(3),
+    /** Days of sales one order should cover. */
+    coverDays: integer("cover_days").notNull().default(14),
+    supplier: text("supplier"),
+    updatedBy: text("updated_by"),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.orgId, t.branchId, t.productId] })],
+);
+
+/** Latest demand forecast per product and branch, rebuilt nightly. */
+export const demandForecasts = inventory.table(
+  "demand_forecasts",
+  {
+    orgId: text("org_id").notNull(),
+    branchId: uuid("branch_id").notNull().references(() => branches.id),
+    productId: uuid("product_id").notNull().references(() => products.id, { onDelete: "cascade" }),
+    model: text("model").notNull(),
+    demandClass: text("demand_class").notNull(),
+    /** Expected units per day, starting tomorrow. */
+    daily: jsonb("daily").$type<number[]>().notNull(),
+    mae: doublePrecision("mae").notNull(),
+    rmse: doublePrecision("rmse").notNull(),
+    relativeMae: doublePrecision("relative_mae"),
+    historyDays: integer("history_days").notNull(),
+    computedAt: timestamp("computed_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.orgId, t.branchId, t.productId] })],
 );

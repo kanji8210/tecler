@@ -43,6 +43,20 @@
       "when": 1796930035433,
       "tag": "0005_integrations_rls",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1796932185075,
+      "tag": "0006_analytics",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1796932185860,
+      "tag": "0007_analytics_rls",
+      "breakpoints": true
     }
   ]
 }

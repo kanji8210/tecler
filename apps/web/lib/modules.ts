@@ -2,6 +2,7 @@ import { ModuleRegistry, defineModule } from "@tecler/platform";
 import { posModule } from "@tecler/module-pos";
 import { inventoryModule } from "@tecler/module-inventory";
 import { settingsModule } from "@tecler/module-settings";
+import { analyticsModule } from "@tecler/module-analytics";
 
 const soon = (id: string, name: string, description: string, minPlan: "duka" | "biashara" | "supermarket") =>
   defineModule({ id, name, description, minPlan, defaults: {}, permissions: {}, nav: [], status: "coming_soon" });
@@ -20,9 +21,9 @@ export const registry = new ModuleRegistry([
   }),
   posModule,
   inventoryModule,
+  analyticsModule,
   settingsModule,
   soon("procurement", "TECLER Procurement", "Suppliers and purchase orders.", "biashara"),
   soon("crm", "TECLER CRM", "Customers, credit book and loyalty.", "duka"),
-  soon("analytics", "TECLER Analytics", "Trends, forecasts and reorder suggestions.", "duka"),
   soon("accounting", "TECLER Accounting", "Ledger and financial statements.", "supermarket"),
 ]);
