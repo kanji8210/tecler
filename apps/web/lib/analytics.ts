@@ -22,14 +22,30 @@ export function pickBranch(shop: ShopContext, wanted?: string) {
   return shop.branches.find((b) => b.id === wanted) ?? shop.branches[0] ?? null;
 }
 
-export async function loadAnalytics(shop: ShopContext, branchParam?: string): Promise<AnalyticsView | null> {
+/** The database has not had the analytics migrations (0006/0007) applied yet. */
+export const NOT_MIGRATED = "not_migrated" as const;
+
+function isMissingSchema(e: unknown): boolean {
+  for (let x = e as { code?: string; cause?: unknown } | undefined; x; x = x.cause as typeof x) {
+    if (x.code === "42P01" || x.code === "3F000") return true; // undefined_table, invalid_schema_name
+  }
+  return false;
+}
+
+export async function loadAnalytics(shop: ShopContext, branchParam?: string): Promise<AnalyticsView | typeof NOT_MIGRATED | null> {
   const branch = pickBranch(shop, branchParam);
   if (!branch) return null;
   const advanced = PLAN_ORDER.indexOf(shop.plan) >= PLAN_ORDER.indexOf("biashara");
-  const rows = await withTenant(getDb(), shop.orgId, async (tx) => {
-    await refreshProductDays(tx, shop.orgId);
-    return loadPerformance(tx, { branchId: branch.id, advanced });
-  });
+  let rows: ProductPerformance[];
+  try {
+    rows = await withTenant(getDb(), shop.orgId, async (tx) => {
+      await refreshProductDays(tx, shop.orgId);
+      return loadPerformance(tx, { branchId: branch.id, advanced });
+    });
+  } catch (e) {
+    if (isMissingSchema(e)) return NOT_MIGRATED;
+    throw e;
+  }
   const showCost = can(shop, "analytics.view_cost");
   return {
     branchId: branch.id,

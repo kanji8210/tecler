@@ -111,3 +111,16 @@ export function UpgradeNote() {
     </p>
   );
 }
+
+/** Shown when the database is missing the analytics tables. */
+export function NotMigrated() {
+  return (
+    <div className="max-w-xl rounded-xl border border-line bg-white p-6">
+      <h1 className="text-xl font-semibold text-ink">Analytics needs a database update</h1>
+      <p className="mt-2 text-sm text-muted">
+        This database does not have the analytics tables yet. Ask whoever manages it to run{" "}
+        <code className="rounded bg-mist px-1">pnpm db:migrate</code> with the database owner&apos;s connection, then reload this page.
+      </p>
+    </div>
+  );
+}

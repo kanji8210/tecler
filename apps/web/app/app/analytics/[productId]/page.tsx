@@ -2,9 +2,9 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import { addDays, nairobiToday } from "@tecler/module-analytics";
-import { DemandChart, Grade, UpgradeNote } from "@/components/analytics";
+import { DemandChart, Grade, NotMigrated, UpgradeNote } from "@/components/analytics";
 import { Card } from "@/components/ui/card";
-import { cover, fmt, lasts, loadAnalytics, pct, shortDay } from "@/lib/analytics";
+import { cover, fmt, lasts, loadAnalytics, NOT_MIGRATED, pct, shortDay } from "@/lib/analytics";
 import { requirePermission } from "@/lib/session";
 import { kes } from "@/lib/utils";
 import { RuleForm } from "../rule-form";
@@ -25,6 +25,7 @@ export default async function ProductAnalytics({
   const { productId } = await params;
   const { branch } = await searchParams;
   const view = await loadAnalytics(shop, branch);
+  if (view === NOT_MIGRATED) return <NotMigrated />;
   const r = view?.rows.find((x) => x.productId === productId);
   if (!view || !r) notFound();
 

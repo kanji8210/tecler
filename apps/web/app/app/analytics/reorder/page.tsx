@@ -1,8 +1,8 @@
 import Link from "next/link";
 import { nairobiToday } from "@tecler/module-analytics";
-import { BranchPicker, Grade, UpgradeNote } from "@/components/analytics";
+import { BranchPicker, Grade, NotMigrated, UpgradeNote } from "@/components/analytics";
 import { Card } from "@/components/ui/card";
-import { fmt, lasts, loadAnalytics, shortDay } from "@/lib/analytics";
+import { fmt, lasts, loadAnalytics, NOT_MIGRATED, shortDay } from "@/lib/analytics";
 import { requirePermission } from "@/lib/session";
 import { cn } from "@/lib/utils";
 
@@ -13,6 +13,7 @@ export default async function Reorder({ searchParams }: { searchParams: Promise<
   const shop = await requirePermission("analytics.view");
   const { branch } = await searchParams;
   const view = await loadAnalytics(shop, branch);
+  if (view === NOT_MIGRATED) return <NotMigrated />;
   if (!view) return <p className="text-muted">You are not assigned to a branch yet.</p>;
   const today = nairobiToday();
 

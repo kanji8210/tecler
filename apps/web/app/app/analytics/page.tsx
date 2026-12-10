@@ -1,9 +1,9 @@
 import Link from "next/link";
 import { ArrowDownRight, ArrowUpRight } from "lucide-react";
 import type { ProductPerformance } from "@tecler/module-analytics";
-import { BranchPicker, Grade, Sparkline, UpgradeNote } from "@/components/analytics";
+import { BranchPicker, Grade, NotMigrated, Sparkline, UpgradeNote } from "@/components/analytics";
 import { Card } from "@/components/ui/card";
-import { fmt, lasts, loadAnalytics, pct } from "@/lib/analytics";
+import { fmt, lasts, loadAnalytics, NOT_MIGRATED, pct } from "@/lib/analytics";
 import { requirePermission } from "@/lib/session";
 import { cn, kes } from "@/lib/utils";
 
@@ -25,6 +25,7 @@ export default async function Performance({ searchParams }: { searchParams: Prom
   const shop = await requirePermission("analytics.view");
   const sp = await searchParams;
   const view = await loadAnalytics(shop, sp.branch);
+  if (view === NOT_MIGRATED) return <NotMigrated />;
   if (!view) return <p className="text-muted">You are not assigned to a branch yet.</p>;
 
   const tab: View = sp.view === "dead" ? "dead" : "all";
