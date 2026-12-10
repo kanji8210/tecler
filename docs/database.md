@@ -55,3 +55,7 @@ The events worker reads `core.events` for every shop. Give it its own role with 
 - Stock is never edited. Every change is a row in `inventory.stock_movements`, and `inventory.stock_levels` sums them.
 - Sales are keyed by the UUID the till generates, so pushing the same sale twice is a no-op.
 - Invoice numbers come from `pos.invoice_counters`, one gapless counter per branch, allocated inside the sale's transaction.
+
+## Deploying on Vercel
+
+The web app's `build` script runs migrations first when a database is configured (`DATABASE_URL_UNPOOLED`, else `DATABASE_URL`), then builds. Without a database it skips them, so previews still build. Neon's default role is not a superuser, so row-level security applies to it.

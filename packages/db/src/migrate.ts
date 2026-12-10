@@ -3,8 +3,14 @@ import { migrate } from "drizzle-orm/postgres-js/migrator";
 import postgres from "postgres";
 import { fileURLToPath } from "node:url";
 
-const url = process.env.DATABASE_URL;
+// Neon on Vercel also sets a direct (unpooled) URL, which is better for migrations.
+const url = process.env.DATABASE_URL_UNPOOLED ?? process.env.DATABASE_URL;
 if (!url) {
+  // "--if-configured" lets the web build call this without failing when no database is set yet.
+  if (process.argv.includes("--if-configured")) {
+    console.log("No DATABASE_URL, skipping migrations");
+    process.exit(0);
+  }
   console.error("DATABASE_URL is not set");
   process.exit(1);
 }
