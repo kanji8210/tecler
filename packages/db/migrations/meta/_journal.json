@@ -57,6 +57,13 @@
       "when": 1796932185860,
       "tag": "0007_analytics_rls",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1796933737618,
+      "tag": "0008_app_role_grants",
+      "breakpoints": true
     }
   ]
 }
