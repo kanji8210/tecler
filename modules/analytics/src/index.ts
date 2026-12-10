@@ -32,11 +32,14 @@ export const analyticsModule = defineModule({
   subscribes: ["sale.completed", "sale.credit_note"],
 });
 
-/** Which plan unlocks each analytics feature. Performance metrics come with every plan. */
+/**
+ * Which plan unlocks each analytics feature. Everything is open on every plan for now;
+ * set forecasts and reorder to "biashara" to make them a Biashara feature again.
+ */
 export const ANALYTICS_FEATURES = {
   performance: "duka",
-  forecasts: "biashara",
-  reorder: "biashara",
+  forecasts: "duka",
+  reorder: "duka",
 } as const satisfies Record<string, Plan>;
 
 export function hasFeature(plan: Plan, feature: keyof typeof ANALYTICS_FEATURES): boolean {

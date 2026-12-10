@@ -60,7 +60,7 @@ The product's "Alert me below" level is used as the min when there is no rule.
 | Feature | Plan |
 | --- | --- |
 | Product performance, grades, dead stock | Duka and up |
-| Forecasts, reorder suggestions, CSV | Biashara and up |
+| Forecasts, reorder suggestions, CSV | Duka and up for now. The plan is to make these Biashara features later: change `ANALYTICS_FEATURES` in `modules/analytics/src/index.ts`. |
 
 Access levels in the Analytics app: read (see performance and forecasts, no costs), user (refresh, download CSV), manager (reorder rules, margins, GMROI and stock value). Anyone with `inventory.view_cost` also sees costs.
 

@@ -104,7 +104,7 @@ describe("product metrics", () => {
     const bad = reorderRuleInput.safeParse({ productId: crypto.randomUUID(), branchId: crypto.randomUUID(), minQty: 30, maxQty: 20 });
     expect(bad.success).toBe(false);
     expect(hasFeature("duka", "performance")).toBe(true);
-    expect(hasFeature("duka", "forecasts")).toBe(false);
+    expect(hasFeature("duka", "forecasts")).toBe(true); // open on every plan for now
     expect(hasFeature("biashara", "reorder")).toBe(true);
   });
 });
