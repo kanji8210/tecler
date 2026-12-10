@@ -19,13 +19,32 @@ Shop device (PWA)                    TECLER cloud                    Outside
 5. **Payments use adapters** (`@tecler/payments`). Merchants bring their own gateway keys; TECLER never holds their money.
 6. **Stock is stored as movements** (sold, received, transferred, adjusted), which merge cleanly after offline periods.
 
+## Modules
+
+Each business area is a module under `modules/` with:
+
+- a **manifest** (`defineModule` in `@tecler/platform`): id, lowest plan, modules it requires, permissions, navigation entries and the events it emits
+- its own **Postgres schema** (`inventory`, `pos`, later `procurement`, `crm`, ...)
+- **server services** (`server.ts`) that take a tenant transaction, so they can only touch the current shop's rows
+
+Modules do not import each other's tables to react to things. They write events to `core.events` (an outbox) in the same transaction, and a worker hands them to other modules. The one exception is a declared dependency: POS requires Inventory and calls `recordMovement` directly so a sale and its stock change commit together.
+
+The registry in `apps/web/lib/modules.ts` decides which modules a shop sees, from its plan (`duka`, `biashara`, `supermarket`) and `core.org_settings.enabled_modules`.
+
 ## Repo layout
 
 | Path | What |
 | --- | --- |
-| `apps/web` | The PWA till and back office (React, Vite, Workbox, Dexie) |
-| `apps/api` | Cloud API (Fastify, later Postgres and a job queue) |
+| `apps/web` | Next.js 16 app: back office, offline till (`/till`), auth and sync API routes, Serwist service worker |
+| `modules/pos` | Sales, payments, invoice counters, sync input validation |
+| `modules/inventory` | Products and the stock movement ledger |
+| `packages/platform` | Module registry, plans and role permissions |
+| `packages/db` | Drizzle schema, SQL migrations, `withTenant` |
 | `packages/core` | Shared types and tax calculations, with tests |
 | `packages/etims` | KRA eTIMS OSCU client and payload mapping |
 | `packages/payments` | Gateway adapter interface and M-Pesa stub |
 | `brand` | Wordmark files and brand colours |
+
+## Stack
+
+Next.js 16 (App Router), React 19, Tailwind 4, Better Auth (organization plugin) for shops, staff and roles, Drizzle ORM on Postgres, Serwist for the service worker, Dexie for the till's on-device database, Vitest and PGlite for tests.

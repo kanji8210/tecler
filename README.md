@@ -8,37 +8,57 @@
 
 ## Status
 
-Early scaffold. What works today:
+Phase 1, the foundation. What works today:
 
-- PWA till that installs on any device, runs offline and queues sales locally
-- Sync endpoint that accepts queued sales
-- Shared tax engine for eTIMS tax types A to E, with tests
-- eTIMS OSCU payload builder (sandbox only, not yet certified)
-- Payment adapter interface with an M-Pesa stub
+- **One app for every device.** A Next.js 16 PWA that installs on phones, tablets, laptops and POS terminals.
+- **Offline till** at `/till`. Products are cached on the device, sales are saved locally with a UUID and pushed to the server when the internet is back. Retries are safe. Without a database or sign-in it runs in demo mode.
+- **Shops, users and roles.** Sign up, create a shop, invite staff. Roles are owner, admin, manager and cashier.
+- **Back office.** Dashboard, products with opening stock, stock levels and sales.
+- **Modules.** POS and Inventory are live. Procurement, CRM, Analytics and Accounting are registered as "coming soon" and switch on by plan.
+- **Postgres with row-level security.** One database, every table scoped to a shop. Tested so one shop can never read or write another's data.
+- **Tax engine** for eTIMS tax types A to E, gapless invoice numbers per branch, credit notes instead of deletes.
+- eTIMS OSCU payload builder and an M-Pesa adapter stub (sandbox, not yet certified).
 
 ## Getting started
 
-Needs Node 22+ and pnpm.
+Needs Node 22+, pnpm 10 and Postgres 15+.
 
 ```bash
 pnpm install
-pnpm test          # tax engine tests
-pnpm dev:api       # API on http://localhost:4000
-pnpm dev:web       # PWA on http://localhost:5173
+cp .env.example apps/web/.env.local   # then fill in DATABASE_URL and BETTER_AUTH_SECRET
+pnpm db:migrate                       # creates the tables and security policies
+pnpm dev                              # http://localhost:3000
+pnpm test                             # unit and database tests (database tests use in-memory PGlite)
 ```
 
-Copy `.env.example` to `.env` for local settings.
+Without `DATABASE_URL` the app still builds and runs: the back office shows a setup page and the till runs in demo mode.
+
+See [docs/database.md](docs/database.md) for the database role setup.
+
+## Layout
+
+```
+apps/web            Next.js app: back office, till, API routes, service worker
+modules/pos         Sales, payments, invoice numbers, sync
+modules/inventory   Products, stock ledger, stock levels
+packages/platform   Module registry: plans, dependencies, permissions, navigation
+packages/db         Drizzle schema, migrations, tenant helper
+packages/core       Tax and sale totals (shared by till and server)
+packages/etims      KRA eTIMS OSCU client and payload builder
+packages/payments   Payment gateway interface and M-Pesa adapter
+```
 
 ## Docs
 
 - [Architecture](docs/architecture.md)
+- [Database and security](docs/database.md)
 - [Tax and market requirements](docs/research.md)
 - [Brand](brand/README.md)
 
 ## Next steps
 
-1. Postgres schema for tenants, products, stock movements and sales
-2. eTIMS sandbox: device initialisation, item registration, signing sales, QR receipts
-3. M-Pesa Daraja STK push and till confirmation
-4. Barcode scanning (camera and USB) and receipt printing (Bluetooth, USB, network)
-5. Owner dashboard with daily sales, profit and stock alerts
+1. eTIMS sandbox: device initialisation, item registration, signing sales, QR receipts
+2. M-Pesa Daraja STK push and payment confirmation
+3. Camera barcode scanning and receipt printing (Bluetooth, USB, network)
+4. Events worker (pg-boss) and the owner analytics dashboard
+5. Procurement and suppliers module

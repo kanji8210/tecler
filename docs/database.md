@@ -1,0 +1,57 @@
+# Database and security
+
+TECLER uses one Postgres database for every shop. Each shop is an `organization` (Better Auth), and every business table has an `org_id` column.
+
+## Schemas
+
+| Schema | Tables |
+| --- | --- |
+| `public` | Better Auth: `user`, `session`, `account`, `verification`, `organization`, `member`, `invitation` |
+| `core` | `org_settings`, `branches`, `events` (outbox), `audit_log` |
+| `inventory` | `products`, `stock_movements`, view `stock_levels` |
+| `pos` | `sales`, `sale_lines`, `payments`, `invoice_counters` |
+
+## Row-level security
+
+Migration `0001_row_level_security.sql` turns on and forces row-level security for every table in `core`, `inventory` and `pos`. The policy only shows and accepts rows where `org_id` equals the `app.org_id` setting.
+
+Application code sets that value with `withTenant(db, orgId, work)`, which opens a transaction and runs `set_config('app.org_id', orgId, true)`. Outside `withTenant` the app sees no rows at all, so a forgotten filter returns nothing instead of another shop's data.
+
+Tests in `modules/pos/test` check that one shop cannot read or write another shop's rows.
+
+## Roles you need
+
+Superusers and table owners with `BYPASSRLS` skip these policies. Use two roles:
+
+```sql
+-- Runs migrations and owns the tables.
+create role tecler_owner login password 'change-me';
+create database tecler owner tecler_owner;
+
+-- Used by the app. Not a superuser, no BYPASSRLS.
+create role tecler_app login password 'change-me';
+```
+
+After `pnpm db:migrate` (run with the owner's URL), grant the app role access:
+
+```sql
+grant usage on schema core, inventory, pos to tecler_app;
+grant select, insert, update, delete on all tables in schema public, core, inventory, pos to tecler_app;
+grant usage, select on all sequences in schema core, inventory, pos to tecler_app;
+alter default privileges in schema core, inventory, pos grant select, insert, update, delete on tables to tecler_app;
+```
+
+Then point the app's `DATABASE_URL` at `tecler_app`.
+
+Because the policies are `FORCE`d, the owner role is also filtered unless it is a superuser. Hosted providers (Neon, Supabase, RDS) usually give you a non-superuser owner, so the split above still matters.
+
+## Background workers
+
+The events worker reads `core.events` for every shop. Give it its own role with `BYPASSRLS`, or loop over shops and run each batch inside `withTenant`. Never give the web app's role `BYPASSRLS`.
+
+## Money and stock
+
+- Money is `numeric(14,2)`, in KES, VAT-inclusive on lines.
+- Stock is never edited. Every change is a row in `inventory.stock_movements`, and `inventory.stock_levels` sums them.
+- Sales are keyed by the UUID the till generates, so pushing the same sale twice is a no-op.
+- Invoice numbers come from `pos.invoice_counters`, one gapless counter per branch, allocated inside the sale's transaction.

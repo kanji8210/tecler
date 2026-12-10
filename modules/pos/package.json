@@ -19,7 +19,7 @@
     "@tecler/etims": "workspace:*",
     "@tecler/module-inventory": "workspace:*",
     "@tecler/platform": "workspace:*",
-    "zod": "^3.23.0"
+    "zod": "^4.1.0"
   },
   "devDependencies": {
     "@electric-sql/pglite": "^0.6.0",
