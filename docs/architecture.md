@@ -53,3 +53,17 @@ Modelled on Odoo: each module declares access levels (none, read, user, manager,
 ## Stack
 
 Next.js 16 (App Router), React 19, Tailwind 4, Better Auth (organization plugin) for shops, staff and roles, Drizzle ORM on Postgres, Serwist for the service worker, Dexie for the till's on-device database, Vitest and PGlite for tests.
+
+## Dashboards by role
+
+Everyone lands on `/app`, which picks a dashboard for the person's role (`apps/web/lib/role-dashboards.ts`, views in `apps/web/app/app/_dashboards`):
+
+| Role | Dashboard |
+| --- | --- |
+| Owner, manager | The whole business: today's sales, 7-day trend, payment mix, setup steps, running low, and an Insights snapshot (best sellers, reorder count, dead stock, gross profit) |
+| Supervisor | The floor today: sales by hour, each cashier's receipts and sales, refunds from the last 7 days, KRA signing backlog, running low |
+| Cashier | Their own day: sales after refunds, receipts, items, average receipt, payments taken by method (for counting the drawer), recent sales, out-of-stock items to flag |
+| Stock clerk | Reorder now (from the forecasts), deliveries today, products missing a barcode, KRA item code or cost, negative stock to count, recent stock movements, dead stock |
+| Accountant | Month to date: sales against the same days last month, VAT by tax type, gross profit, payments by method, eTIMS status, daily totals |
+
+Sections still follow access rights, so a role with a custom override sees only what its permissions allow. Owners can preview any role's dashboard with the "View as" strip (`/app?as=cashier`), using their own shop's data.
