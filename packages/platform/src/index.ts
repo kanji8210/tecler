@@ -11,6 +11,18 @@ export type Plan = "duka" | "biashara" | "supermarket";
 
 export const PLAN_ORDER: Plan[] = ["duka", "biashara", "supermarket"];
 
+/**
+ * Plan tiers are switched off for now: every shop gets every feature with no staff or branch
+ * limits. Set this to true to bring back Duka, Biashara and Supermarket limits.
+ */
+export const PLAN_TIERS_ENABLED = false;
+
+/** The plan a shop is treated as. With tiers off, everyone gets the top tier. */
+export function effectivePlan(stored: string | null | undefined): Plan {
+  if (!PLAN_TIERS_ENABLED) return "supermarket";
+  return PLAN_ORDER.includes(stored as Plan) ? (stored as Plan) : "duka";
+}
+
 /** Staff limits per plan (excluding owners). Infinity means no limit. */
 export const PLAN_LIMITS: Record<Plan, { staff: number; branches: number; customRoles: boolean }> = {
   duka: { staff: 3, branches: 1, customRoles: false },

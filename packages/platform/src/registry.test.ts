@@ -65,3 +65,12 @@ describe("ModuleRegistry", () => {
     expect(atLeast(undefined, "read")).toBe(false);
   });
 });
+
+import { effectivePlan, PLAN_TIERS_ENABLED } from "./index";
+describe("plan tiers", () => {
+  it("gives every shop the top tier while tiers are off", () => {
+    expect(PLAN_TIERS_ENABLED).toBe(false);
+    expect(effectivePlan("duka")).toBe("supermarket");
+    expect(effectivePlan(null)).toBe("supermarket");
+  });
+});

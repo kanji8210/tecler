@@ -3,7 +3,7 @@ import { NextResponse } from "next/server";
 import { branches, getDb, hasDatabase, orgSettings, organization, withTenant } from "@tecler/db";
 import { hasFeature } from "@tecler/module-analytics";
 import { refreshForecasts } from "@tecler/module-analytics/server";
-import type { Plan } from "@tecler/platform";
+import { effectivePlan, type Plan } from "@tecler/platform";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 300;
@@ -27,7 +27,7 @@ export async function GET(req: Request) {
     try {
       const r = await withTenant(db, shop.id, async (tx) => {
         const [settings] = await tx.select({ plan: orgSettings.plan }).from(orgSettings).limit(1);
-        const plan = (process.env.TECLER_PLAN_OVERRIDE || settings?.plan || "duka") as Plan;
+        const plan = (process.env.TECLER_PLAN_OVERRIDE as Plan | undefined) || effectivePlan(settings?.plan);
         if (!hasFeature(plan, "forecasts")) return { branches: 0, forecasts: 0 };
         const list = await tx.select({ id: branches.id }).from(branches);
         let forecasts = 0;

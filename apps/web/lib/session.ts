@@ -1,7 +1,7 @@
 import "server-only";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
-import type { AccessContext, AccessLevel, Plan, Role } from "@tecler/platform";
+import { effectivePlan, type AccessContext, type AccessLevel, type Plan, type Role } from "@tecler/platform";
 import { asc, branches, eq, getDb, hasDatabase, member, orgSettings, organization, session, withTenant } from "@tecler/db";
 import { loadAccess } from "@tecler/module-settings/server";
 import { getAuth } from "./auth";
@@ -60,7 +60,7 @@ export async function loadShop(): Promise<ShopContext | ShopProblem> {
     const [settings] = await tx.select().from(orgSettings).limit(1);
     const all = await tx.select({ id: branches.id, name: branches.name }).from(branches).orderBy(branches.createdAt);
     const allowed = a.allBranches ? all : all.filter((b) => a.branchIds.includes(b.id));
-    const plan = planOverride() ?? ((settings?.plan ?? "duka") as Plan);
+    const plan = planOverride() ?? effectivePlan(settings?.plan);
     const enabledModules = settings?.enabledModules ?? ["pos", "inventory"];
     const access: AccessContext = { role: a.role, overrides: a.overrides };
     return {

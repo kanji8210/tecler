@@ -62,6 +62,8 @@ The product's "Alert me below" level is used as the min when there is no rule.
 | Product performance, grades, dead stock | Duka and up |
 | Forecasts, reorder suggestions, CSV | Duka and up for now. The plan is to make these Biashara features later: change `ANALYTICS_FEATURES` in `modules/analytics/src/index.ts`. |
 
+Plan tiers are switched off altogether for now (`PLAN_TIERS_ENABLED = false` in `packages/platform/src/index.ts`), so every shop gets every feature with no staff or branch limits.
+
 Access levels in the Analytics app: read (see performance and forecasts, no costs), user (refresh, download CSV), manager (reorder rules, margins, GMROI and stock value). Anyone with `inventory.view_cost` also sees costs.
 
 For local testing, `TECLER_PLAN_OVERRIDE=biashara` in `apps/web/.env.local` unlocks the Biashara features without changing the shop's plan. Leave it empty in production.
