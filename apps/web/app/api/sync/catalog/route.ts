@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getDb, withTenant } from "@tecler/db";
 import { listProducts, stockLevels } from "@tecler/module-inventory/server";
+import { paymentOptions } from "@tecler/module-pos/payments";
 import { can, loadShop } from "@/lib/session";
 
 export const dynamic = "force-dynamic";
@@ -14,10 +15,10 @@ export async function GET() {
   if (!can(shop, "pos.sell")) return NextResponse.json({ error: "forbidden" }, { status: 403 });
   if (!shop.branchId) return NextResponse.json({ error: "no_branch" }, { status: 403 });
 
-  const products = await withTenant(getDb(), shop.orgId, async (tx) => {
+  const { products, payments } = await withTenant(getDb(), shop.orgId, async (tx) => {
     const rows = await listProducts(tx);
     const levels = await stockLevels(tx, shop.branchId);
-    return rows.map((p) => ({
+    const products = rows.map((p) => ({
       id: p.id,
       name: p.name,
       barcode: p.barcode,
@@ -28,11 +29,15 @@ export async function GET() {
       unitPrice: Number(p.unitPrice),
       onHand: levels.get(p.id) ?? 0,
     }));
+    return { products, payments: await paymentOptions(tx) };
   });
   return NextResponse.json({
     branchId: shop.branchId,
     products,
     cashier: shop.userName,
+    shopName: shop.shopName,
+    /** Which prompt-style payments the till can offer. */
+    payments,
     limits: shop.limits,
     syncedAt: new Date().toISOString(),
   });

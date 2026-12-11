@@ -7,7 +7,8 @@
   "types": "src/index.ts",
   "exports": {
     ".": "./src/index.ts",
-    "./server": "./src/server.ts"
+    "./server": "./src/server.ts",
+    "./payments": "./src/payments.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",
@@ -19,7 +20,9 @@
     "@tecler/etims": "workspace:*",
     "@tecler/module-inventory": "workspace:*",
     "@tecler/platform": "workspace:*",
-    "zod": "^4.1.0"
+    "zod": "^4.1.0",
+    "@tecler/payments": "workspace:*",
+    "@tecler/module-settings": "workspace:*"
   },
   "devDependencies": {
     "@electric-sql/pglite": "^0.6.0",

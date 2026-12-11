@@ -1,4 +1,5 @@
 import { computeSaleTotals, round2 } from "@tecler/core";
+import { linkRequestsToSale } from "./payments";
 import { and, eq, events, invoiceCounters, payments, saleLines, sales, sql, type TenantTx } from "@tecler/db";
 import { recordMovement } from "@tecler/module-inventory/server";
 import { syncedSale, type SyncedSale } from "./index";
@@ -68,6 +69,8 @@ export async function recordSale(tx: TenantTx, orgId: string, deviceId: string, 
   await tx.insert(payments).values(
     sale.payments.map((p) => ({ orgId, saleId: sale.id, method: p.method, amount: p.amount.toFixed(2), providerRef: p.providerRef ?? null })),
   );
+  const requestIds = sale.payments.flatMap((p) => (p.requestId ? [p.requestId] : []));
+  if (requestIds.length) warnings.push(...(await linkRequestsToSale(tx, sale.id, requestIds)));
 
   for (const l of sale.lines) {
     if (!l.productId) continue;

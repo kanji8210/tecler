@@ -1,0 +1,285 @@
+"use client";
+import { useEffect, useRef, useState } from "react";
+import { Banknote, CheckCircle2, CreditCard, Globe, Loader2, Smartphone, X, XCircle } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Input, Label } from "@/components/ui/input";
+import type { PaymentOptions, TenderPayment } from "@/lib/till-db";
+import { cn, kes } from "@/lib/utils";
+
+type Tab = "cash" | "mpesa" | "card" | "pesapal";
+
+interface Pending {
+  id: string;
+  provider: "mpesa_daraja" | "pesapal";
+  amount: number;
+  status: "pending" | "succeeded" | "failed" | "cancelled";
+  message: string | null;
+  receipt: string | null;
+  method: string;
+  redirectUrl: string | null;
+}
+
+const round2 = (n: number) => Math.round(n * 100) / 100;
+const METHOD_LABEL: Record<string, string> = { cash: "Cash", mpesa: "M-Pesa", card: "Card", credit: "Credit" };
+
+/**
+ * Take payment for one sale, split across as many methods as the customer likes:
+ * cash (with change), M-Pesa (a prompt on their phone, or a code typed in), card on the
+ * shop's terminal, or a Pesapal payment page for card, M-Pesa or Airtel Money.
+ */
+export function Checkout({
+  total, online, live, branchId, options, onComplete, onClose,
+}: {
+  total: number;
+  online: boolean;
+  live: boolean;
+  branchId: string;
+  options: PaymentOptions;
+  onComplete: (payments: TenderPayment[]) => void;
+  onClose: () => void;
+}) {
+  const [tenders, setTenders] = useState<TenderPayment[]>([]);
+  const paid = round2(tenders.reduce((s, t) => s + t.amount, 0));
+  const remaining = round2(Math.max(0, total - paid));
+  const change = round2(tenders.reduce((s, t) => s + (t.change ?? 0), 0));
+  const [tab, setTab] = useState<Tab>("cash");
+  const [amount, setAmount] = useState(String(total));
+  const [phone, setPhone] = useState("");
+  const [code, setCode] = useState("");
+  const [error, setError] = useState("");
+  const [pending, setPending] = useState<Pending | null>(null);
+  const promptsOk = online && live;
+  const firstField = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    setAmount(remaining ? String(remaining) : "");
+    setCode("");
+    setError("");
+    firstField.current?.focus();
+  }, [remaining, tab]);
+
+  // Poll a prompt or payment page until it ends.
+  useEffect(() => {
+    if (!pending || pending.status !== "pending") return;
+    const t = setInterval(async () => {
+      const res = await fetch(`/api/payments/${pending.id}`, { cache: "no-store" }).catch(() => null);
+      if (!res?.ok) return;
+      const p = (await res.json()) as Pending;
+      setPending((cur) => (cur && cur.id === p.id ? { ...cur, ...p, provider: cur.provider } : cur));
+      if (p.status === "succeeded") {
+        setTenders((ts) => ts.some((t) => t.requestId === p.id) ? ts
+          : [...ts, { method: p.method === "mpesa" ? "mpesa" : "card", amount: pending.amount, providerRef: p.receipt ?? undefined, requestId: p.id }]);
+      }
+    }, 3000);
+    return () => clearInterval(t);
+  }, [pending]);
+
+  const value = () => {
+    const n = round2(Number(amount));
+    if (!Number.isFinite(n) || n <= 0) {
+      setError("Enter an amount.");
+      return null;
+    }
+    return n;
+  };
+
+  function addCash(tendered?: number) {
+    const n = tendered ?? value();
+    if (n == null) return;
+    const applied = Math.min(n, remaining);
+    setTenders((ts) => [...ts, { method: "cash", amount: applied, change: round2(n - applied) }]);
+  }
+
+  function addManual(method: "mpesa" | "card") {
+    const n = value();
+    if (n == null) return;
+    if (n > remaining + 0.005) return setError(`That's more than the ${kes(remaining)} still due.`);
+    if (method === "mpesa" && !/^[A-Z0-9]{10}$/i.test(code.trim())) return setError("M-Pesa codes have 10 letters and numbers, like TLK1AB2CD3.");
+    setTenders((ts) => [...ts, { method, amount: n, providerRef: code.trim().toUpperCase() || undefined }]);
+  }
+
+  async function startPrompt(provider: "mpesa_daraja" | "pesapal") {
+    const n = value();
+    if (n == null) return;
+    if (n > remaining + 0.005) return setError(`That's more than the ${kes(remaining)} still due.`);
+    if (provider === "mpesa_daraja" && !/^(?:\+?254|0)?[17]\d{8}$/.test(phone.replace(/\s/g, ""))) return setError("Enter the customer's Safaricom number, like 0712 345 678.");
+    setError("");
+    const id = crypto.randomUUID();
+    setPending({ id, provider, amount: n, status: "pending", message: provider === "mpesa_daraja" ? "Sending the prompt..." : "Opening Pesapal...", receipt: null, method: "", redirectUrl: null });
+    const res = await fetch("/api/payments", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ requestId: id, branchId, provider, amount: n, phone: phone || null }),
+    }).catch(() => null);
+    if (!res) return setPending((p) => p && { ...p, status: "failed", message: "No internet connection." });
+    const body = await res.json();
+    if (!res.ok) return setPending((p) => p && { ...p, status: "failed", message: body.error ?? "Could not start the payment." });
+    setPending((p) => p && { ...p, ...body, provider });
+  }
+
+  async function cancelPrompt() {
+    if (!pending) return;
+    await fetch(`/api/payments/${pending.id}`, { method: "DELETE" }).catch(() => null);
+    setPending(null);
+  }
+
+  const tabs: { id: Tab; label: string; icon: typeof Banknote; show: boolean }[] = [
+    { id: "cash", label: "Cash", icon: Banknote, show: true },
+    { id: "mpesa", label: "M-Pesa", icon: Smartphone, show: true },
+    { id: "card", label: "Card", icon: CreditCard, show: true },
+    { id: "pesapal", label: "Pesapal", icon: Globe, show: options.pesapal },
+  ];
+  const busy = pending?.status === "pending";
+  const quickCash = [...new Set([remaining, ...[50, 100, 200, 500, 1000].map((s) => Math.ceil(remaining / s) * s)])].filter((v) => v >= remaining && v > 0).slice(0, 4);
+
+  return (
+    <div role="dialog" aria-modal="true" aria-labelledby="checkout-title" className="fixed inset-0 z-50 flex items-end justify-center bg-ink/40 p-0 sm:items-center sm:p-4">
+      <div className="flex max-h-dvh w-full max-w-lg flex-col gap-4 overflow-y-auto rounded-t-2xl bg-white p-5 sm:rounded-2xl">
+        <div className="flex items-start justify-between gap-4">
+          <div>
+            <h2 id="checkout-title" className="font-display text-xl font-bold">Take payment</h2>
+            <p className="text-sm text-muted">Total {kes(total)}. Split it across as many methods as the customer wants.</p>
+          </div>
+          <Button variant="ghost" size="sm" aria-label="Back to the sale" onClick={onClose} disabled={busy}><X size={18} /></Button>
+        </div>
+
+        <div className="grid grid-cols-3 gap-2 rounded-xl bg-mist p-3 text-center">
+          <div><p className="text-xs text-muted">Paid</p><p className="font-semibold tabular-nums">{kes(paid)}</p></div>
+          <div><p className="text-xs text-muted">Still due</p><p className={cn("font-display text-lg font-bold tabular-nums", remaining > 0 ? "text-ink" : "text-teal")}>{kes(remaining)}</p></div>
+          <div><p className="text-xs text-muted">Change</p><p className="font-semibold tabular-nums">{kes(change)}</p></div>
+        </div>
+
+        {tenders.length > 0 && (
+          <ul className="flex flex-col gap-1.5" aria-label="Payments so far">
+            {tenders.map((t, i) => (
+              <li key={i} className="flex items-center justify-between rounded-lg border border-line px-3 py-2 text-sm">
+                <span>
+                  <span className="font-medium">{METHOD_LABEL[t.method]}</span>
+                  {t.providerRef && <span className="text-muted"> · {t.providerRef}</span>}
+                  {t.change ? <span className="text-muted"> · change {kes(t.change)}</span> : null}
+                </span>
+                <span className="flex items-center gap-2">
+                  <span className="font-semibold tabular-nums">{kes(t.amount)}</span>
+                  {t.requestId ? (
+                    <CheckCircle2 size={16} className="text-teal" aria-label="Confirmed" />
+                  ) : (
+                    <button type="button" className="text-muted hover:text-red-700" aria-label={`Remove ${METHOD_LABEL[t.method]} ${kes(t.amount)}`} onClick={() => setTenders((ts) => ts.filter((_, j) => j !== i))}><X size={16} /></button>
+                  )}
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+
+        {remaining > 0 && (
+          <>
+            <div role="tablist" aria-label="Payment method" className="grid grid-cols-4 gap-2">
+              {tabs.filter((t) => t.show).map((t) => (
+                <button key={t.id} type="button" role="tab" aria-selected={tab === t.id} disabled={busy} onClick={() => setTab(t.id)}
+                  className={cn("flex min-h-14 flex-col items-center justify-center gap-1 rounded-xl border text-sm font-semibold", tab === t.id ? "border-teal bg-teal text-white" : "border-line hover:border-teal")}>
+                  <t.icon size={18} aria-hidden="true" />{t.label}
+                </button>
+              ))}
+            </div>
+
+            {pending && (pending.status !== "succeeded") ? (
+              <div className="flex flex-col gap-3 rounded-xl border border-line p-4" role="status" aria-live="polite">
+                <div className="flex items-center gap-2">
+                  {pending.status === "pending" ? <Loader2 size={18} className="animate-spin text-teal" aria-hidden="true" /> : <XCircle size={18} className="text-red-700" aria-hidden="true" />}
+                  <p className="text-sm font-medium">
+                    {pending.provider === "mpesa_daraja" ? "M-Pesa prompt" : "Pesapal payment"} for {kes(pending.amount)}: {pending.status === "pending" ? "waiting" : pending.status}
+                  </p>
+                </div>
+                {pending.message && <p className="text-sm text-muted">{pending.message}</p>}
+                {pending.provider === "pesapal" && pending.status === "pending" && pending.redirectUrl && (
+                  <>
+                    <iframe src={pending.redirectUrl} title="Pesapal payment page" className="h-[460px] w-full rounded-lg border border-line" />
+                    <a href={pending.redirectUrl} target="_blank" rel="noreferrer" className="text-sm text-teal underline">Open the payment page in a new window</a>
+                  </>
+                )}
+                <div className="flex gap-2">
+                  {pending.status === "pending"
+                    ? <Button variant="outline" onClick={cancelPrompt}>Cancel</Button>
+                    : <Button variant="outline" onClick={() => setPending(null)}>Try again</Button>}
+                </div>
+              </div>
+            ) : (
+              <div className="flex flex-col gap-3">
+                <div className="flex flex-col gap-1.5">
+                  <Label htmlFor="tender-amount">{tab === "cash" ? "Cash received" : "Amount"}</Label>
+                  <Input id="tender-amount" ref={firstField} type="number" inputMode="decimal" min={0} step="any" value={amount} onChange={(e) => setAmount(e.target.value)} />
+                </div>
+
+                {tab === "cash" && (
+                  <>
+                    <div className="flex flex-wrap gap-2">
+                      {quickCash.map((v) => <Button key={v} variant="outline" size="sm" onClick={() => addCash(v)}>{v === remaining ? "Exact" : kes(v)}</Button>)}
+                    </div>
+                    <Button size="lg" onClick={() => addCash()}><Banknote size={18} aria-hidden="true" />Add cash</Button>
+                  </>
+                )}
+
+                {tab === "mpesa" && (
+                  options.mpesaPrompt && promptsOk ? (
+                    <>
+                      <div className="flex flex-col gap-1.5">
+                        <Label htmlFor="tender-phone">Customer's phone</Label>
+                        <Input id="tender-phone" type="tel" inputMode="tel" autoComplete="off" placeholder="0712 345 678" value={phone} onChange={(e) => setPhone(e.target.value)} />
+                      </div>
+                      <Button size="lg" variant="accent" onClick={() => startPrompt("mpesa_daraja")}><Smartphone size={18} aria-hidden="true" />Send M-Pesa prompt</Button>
+                      <details className="text-sm">
+                        <summary className="cursor-pointer text-muted">Customer already paid to the till? Type the code</summary>
+                        <ManualCode code={code} setCode={setCode} onAdd={() => addManual("mpesa")} />
+                      </details>
+                    </>
+                  ) : (
+                    <>
+                      <p className="text-xs text-muted">{!promptsOk ? "Prompts need the internet and a signed-in till. " : "Connect M-Pesa in Settings > Integrations to send prompts. "}Ask the customer to pay to your till, then type the code from their SMS.</p>
+                      <ManualCode code={code} setCode={setCode} onAdd={() => addManual("mpesa")} />
+                    </>
+                  )
+                )}
+
+                {tab === "card" && (
+                  <>
+                    <div className="flex flex-col gap-1.5">
+                      <Label htmlFor="tender-code">Approval code from the card machine (optional)</Label>
+                      <Input id="tender-code" value={code} onChange={(e) => setCode(e.target.value)} placeholder="123456" />
+                    </div>
+                    <Button size="lg" onClick={() => addManual("card")}><CreditCard size={18} aria-hidden="true" />Add card payment</Button>
+                    {options.pesapal && <p className="text-xs text-muted">No card machine? Use Pesapal to take the card online.</p>}
+                  </>
+                )}
+
+                {tab === "pesapal" && (
+                  <>
+                    <div className="flex flex-col gap-1.5">
+                      <Label htmlFor="tender-phone">Customer's phone</Label>
+                      <Input id="tender-phone" type="tel" inputMode="tel" placeholder="0712 345 678" value={phone} onChange={(e) => setPhone(e.target.value)} />
+                    </div>
+                    <Button size="lg" variant="accent" disabled={!promptsOk} onClick={() => startPrompt("pesapal")}><Globe size={18} aria-hidden="true" />Open Pesapal payment page</Button>
+                    <p className="text-xs text-muted">The customer pays by card, M-Pesa or Airtel Money on the Pesapal page.{!promptsOk && " Needs the internet."}</p>
+                  </>
+                )}
+                {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
+              </div>
+            )}
+          </>
+        )}
+
+        <Button size="lg" disabled={remaining > 0.005 || busy} onClick={() => onComplete(tenders)} className="min-h-14 text-base">
+          {remaining > 0.005 ? `${kes(remaining)} still due` : change > 0 ? `Complete sale · give ${kes(change)} change` : "Complete sale"}
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+function ManualCode({ code, setCode, onAdd }: { code: string; setCode: (v: string) => void; onAdd: () => void }) {
+  return (
+    <div className="mt-2 flex gap-2">
+      <Input aria-label="M-Pesa code" value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} placeholder="TLK1AB2CD3" maxLength={10} />
+      <Button variant="outline" onClick={onAdd}>Add</Button>
+    </div>
+  );
+}

@@ -173,6 +173,12 @@ importers:
       '@tecler/module-inventory':
         specifier: workspace:*
         version: link:../inventory
+      '@tecler/module-settings':
+        specifier: workspace:*
+        version: link:../settings
+      '@tecler/payments':
+        specifier: workspace:*
+        version: link:../../packages/payments
       '@tecler/platform':
         specifier: workspace:*
         version: link:../../packages/platform

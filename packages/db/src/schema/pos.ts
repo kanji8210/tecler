@@ -83,3 +83,33 @@ export const invoiceCounters = pos.table(
   },
   (t) => [primaryKey({ columns: [t.orgId, t.branchId] })],
 );
+
+/**
+ * A payment started from the till that the customer completes elsewhere: an M-Pesa prompt on
+ * their phone, or a Pesapal payment page. The till waits for it to succeed before closing the sale.
+ */
+export const paymentRequests = pos.table(
+  "payment_requests",
+  {
+    /** Generated on the till. */
+    id: uuid("id").primaryKey(),
+    orgId: text("org_id").notNull(),
+    branchId: uuid("branch_id").notNull().references(() => branches.id),
+    provider: text("provider").notNull(), // mpesa_daraja, pesapal
+    method: text("method").notNull(), // mpesa, card
+    amount: numeric("amount", { precision: 14, scale: 2 }).notNull(),
+    phone: text("phone"),
+    status: text("status").notNull().default("pending"), // pending, succeeded, failed, cancelled
+    /** CheckoutRequestID (M-Pesa) or OrderTrackingId (Pesapal). */
+    providerRef: text("provider_ref"),
+    /** M-Pesa receipt or card confirmation code. */
+    receipt: text("receipt"),
+    message: text("message"),
+    redirectUrl: text("redirect_url"),
+    saleId: uuid("sale_id"),
+    createdBy: text("created_by"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("payment_requests_ref_idx").on(t.providerRef), index("payment_requests_org_created_idx").on(t.orgId, t.createdAt)],
+);

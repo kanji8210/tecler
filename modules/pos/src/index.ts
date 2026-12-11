@@ -54,7 +54,16 @@ export const syncedSale = z.object({
   buyerName: z.string().optional().nullable(),
   originalSaleId: z.string().uuid().optional().nullable(),
   lines: z.array(line).min(1),
-  payments: z.array(z.object({ method: z.enum(["cash", "mpesa", "card", "credit"]), amount: z.number().nonnegative(), providerRef: z.string().optional() })).min(1),
+  payments: z.array(z.object({
+    method: z.enum(["cash", "mpesa", "card", "credit"]),
+    amount: z.number().nonnegative(),
+    /** M-Pesa receipt, card approval code or Pesapal confirmation code. */
+    providerRef: z.string().max(80).optional(),
+    /** The till payment request (M-Pesa prompt or Pesapal page) this payment came from. */
+    requestId: z.string().uuid().optional(),
+    /** Cash handed back to the customer, for cash payments above the amount due. */
+    change: z.number().nonnegative().optional(),
+  })).min(1),
 });
 export type SyncedSale = z.infer<typeof syncedSale>;
 

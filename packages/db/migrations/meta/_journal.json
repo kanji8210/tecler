@@ -64,6 +64,20 @@
       "when": 1796933737618,
       "tag": "0008_app_role_grants",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1796992811431,
+      "tag": "0009_payment_requests",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1796992812025,
+      "tag": "0010_payment_requests_rls",
+      "breakpoints": true
     }
   ]
 }

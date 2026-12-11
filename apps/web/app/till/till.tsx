@@ -1,13 +1,14 @@
 "use client";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { Banknote, Minus, Plus, Smartphone, Trash2, Wifi, WifiOff } from "lucide-react";
+import { Minus, Plus, Trash2, Wallet, Wifi, WifiOff } from "lucide-react";
 import { computeSaleTotals, type SaleLine } from "@tecler/core";
 import { Button } from "@/components/ui/button";
 import { Input, Label } from "@/components/ui/input";
 import { Wordmark } from "@/components/wordmark";
 import { kes } from "@/lib/utils";
-import { DEMO_PRODUCTS, flushSales, getMeta, refreshCatalog, tillDb, type CachedProduct } from "@/lib/till-db";
+import { DEMO_PRODUCTS, flushSales, getMeta, getPaymentOptions, refreshCatalog, tillDb, type CachedProduct, type PaymentOptions, type TenderPayment } from "@/lib/till-db";
+import { Checkout } from "./checkout";
 
 interface CartLine {
   product: CachedProduct;
@@ -24,7 +25,7 @@ export function Till() {
   const [cart, setCart] = useState<CartLine[]>([]);
   const [pending, setPending] = useState(0);
   const [buyerPin, setBuyerPin] = useState("");
-  const [mpesaRef, setMpesaRef] = useState("");
+  const [checkout, setCheckout] = useState<{ branchId: string; options: PaymentOptions } | null>(null);
   const [message, setMessage] = useState("");
   const scanRef = useRef<HTMLInputElement>(null);
 
@@ -105,13 +106,20 @@ export function Till() {
     }
   }
 
-  async function complete(method: "cash" | "mpesa") {
+  async function openCheckout() {
     if (cart.length === 0) return;
     if (buyerPin && !PIN_RE.test(buyerPin)) {
       setMessage("Buyer KRA PIN should look like A123456789B");
       return;
     }
+    setMessage("");
     const branchId = (await getMeta("branchId")) ?? "00000000-0000-0000-0000-000000000000";
+    setCheckout({ branchId, options: await getPaymentOptions() });
+  }
+
+  async function complete(payments: TenderPayment[]) {
+    if (!checkout) return;
+    const { branchId } = checkout;
     const id = crypto.randomUUID();
     await tillDb.sales.add({
       id,
@@ -127,15 +135,16 @@ export function Till() {
         quantity: c.quantity,
         taxType: c.product.taxType,
       })),
-      payments: [{ method, amount: totals.total, providerRef: method === "mpesa" && mpesaRef ? mpesaRef : undefined }],
+      payments,
       total: totals.total,
       synced: mode === "demo" ? 1 : 0,
       demo: mode === "demo",
     });
     setCart([]);
     setBuyerPin("");
-    setMpesaRef("");
-    setMessage(`Sale saved: ${kes(totals.total)}${online ? "" : " (will sync when online)"}`);
+    setCheckout(null);
+    const change = payments.reduce((sum, p) => sum + (p.change ?? 0), 0);
+    setMessage(`Sale saved: ${kes(totals.total)}${change > 0 ? `. Change ${kes(change)}` : ""}${online ? "" : " (will sync when online)"}`);
     setPending(await tillDb.sales.where("synced").equals(0).count());
     flushSales();
     scanRef.current?.focus();
@@ -198,19 +207,26 @@ export function Till() {
             <dt className="font-display text-xl font-bold">Total</dt><dd className="text-right font-display text-xl font-bold">{kes(totals.total)}</dd>
           </dl>
 
-          <div className="grid grid-cols-2 gap-2">
-            <div className="flex flex-col gap-1"><Label htmlFor="pin" className="text-xs">Buyer KRA PIN (optional)</Label><Input id="pin" value={buyerPin} onChange={(e) => setBuyerPin(e.target.value)} placeholder="A123456789B" /></div>
-            <div className="flex flex-col gap-1"><Label htmlFor="mref" className="text-xs">M-Pesa code (optional)</Label><Input id="mref" value={mpesaRef} onChange={(e) => setMpesaRef(e.target.value)} placeholder="TLK1AB2CD3" /></div>
-          </div>
+          <div className="flex flex-col gap-1"><Label htmlFor="pin" className="text-xs">Buyer KRA PIN (optional)</Label><Input id="pin" value={buyerPin} onChange={(e) => setBuyerPin(e.target.value)} placeholder="A123456789B" /></div>
 
           {message && <p role="status" className="text-sm text-teal">{message}</p>}
 
-          <div className="grid grid-cols-2 gap-2">
-            <Button size="lg" disabled={cart.length === 0} onClick={() => complete("cash")}><Banknote size={18} aria-hidden="true" />Cash</Button>
-            <Button size="lg" variant="accent" disabled={cart.length === 0} onClick={() => complete("mpesa")}><Smartphone size={18} aria-hidden="true" />M-Pesa</Button>
-          </div>
+          <Button size="lg" disabled={cart.length === 0} onClick={openCheckout}><Wallet size={18} aria-hidden="true" />Charge {kes(totals.total)}</Button>
+          <p className="text-xs text-muted">Cash, M-Pesa, card or Pesapal. The customer can split one sale across several.</p>
         </aside>
       </div>
+
+      {checkout && (
+        <Checkout
+          total={totals.total}
+          online={online}
+          live={mode === "live"}
+          branchId={checkout.branchId}
+          options={checkout.options}
+          onComplete={complete}
+          onClose={() => setCheckout(null)}
+        />
+      )}
     </div>
   );
 }

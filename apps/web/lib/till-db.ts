@@ -14,6 +14,30 @@ export interface CachedProduct {
   onHand: number;
 }
 
+export type TenderMethod = "cash" | "mpesa" | "card" | "credit";
+
+/** One part of a sale's payment. A sale can be split across several. */
+export interface TenderPayment {
+  method: TenderMethod;
+  /** The part of the sale this payment covers (cash excludes the change). */
+  amount: number;
+  providerRef?: string;
+  /** M-Pesa prompt or Pesapal payment this came from. */
+  requestId?: string;
+  change?: number;
+}
+
+/** Prompt-style payments the shop has switched on. */
+export interface PaymentOptions { mpesaPrompt: boolean; pesapal: boolean; cardTerminal: boolean }
+
+export async function getPaymentOptions(): Promise<PaymentOptions> {
+  try {
+    return { mpesaPrompt: false, pesapal: false, cardTerminal: false, ...JSON.parse((await getMeta("payments")) ?? "{}") };
+  } catch {
+    return { mpesaPrompt: false, pesapal: false, cardTerminal: false };
+  }
+}
+
 export interface QueuedSale {
   id: string;
   branchId: string;
@@ -28,7 +52,7 @@ export interface QueuedSale {
     quantity: number;
     taxType: TaxType;
   }[];
-  payments: { method: "cash" | "mpesa" | "card" | "credit"; amount: number; providerRef?: string }[];
+  payments: TenderPayment[];
   total: number;
   /** 0 = waiting to sync, 1 = synced, 2 = rejected by server. Dexie indexes numbers, not booleans. */
   synced: 0 | 1 | 2;
@@ -91,12 +115,13 @@ export async function refreshCatalog(): Promise<"ok" | "signed_out" | "offline">
     const res = await fetch("/api/sync/catalog", { cache: "no-store" });
     if (res.status === 401 || res.status === 403 || res.status === 503) return "signed_out";
     if (!res.ok) return "offline";
-    const data = (await res.json()) as { branchId: string; products: CachedProduct[]; cashier: string };
+    const data = (await res.json()) as { branchId: string; products: CachedProduct[]; cashier: string; shopName?: string; payments?: PaymentOptions };
     await tillDb.transaction("rw", tillDb.products, tillDb.meta, async () => {
       await tillDb.products.clear();
       await tillDb.products.bulkPut(data.products);
       await setMeta("branchId", data.branchId);
       await setMeta("cashier", data.cashier);
+      await setMeta("payments", JSON.stringify(data.payments ?? {}));
       await setMeta("mode", "live");
     });
     return "ok";
