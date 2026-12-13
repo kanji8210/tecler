@@ -78,6 +78,20 @@
       "when": 1796992812025,
       "tag": "0010_payment_requests_rls",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1797160892324,
+      "tag": "0011_shop_management",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1797160899970,
+      "tag": "0012_shop_management_rls",
+      "breakpoints": true
     }
   ]
 }

@@ -1,6 +1,6 @@
 /** Platform core: shop settings, branches, events (outbox) and audit log. */
 import { sql } from "drizzle-orm";
-import { bigserial, boolean, index, jsonb, numeric, pgSchema, primaryKey, text, timestamp, uuid, type AnyPgColumn } from "drizzle-orm/pg-core";
+import { bigserial, boolean, index, integer, jsonb, numeric, pgSchema, primaryKey, text, timestamp, uniqueIndex, uuid, type AnyPgColumn } from "drizzle-orm/pg-core";
 import { organization, user } from "./auth";
 
 export const core = pgSchema("core");
@@ -11,6 +11,13 @@ export const orgSettings = core.table("org_settings", {
   vatRegistered: boolean("vat_registered").notNull().default(false),
   plan: text("plan").notNull().default("duka"),
   enabledModules: text("enabled_modules").array().notNull().default(sql`array['pos','inventory']::text[]`),
+  /** Registered business name printed on documents, if different from the shop name. */
+  legalName: text("legal_name"),
+  address: text("address"),
+  phone: text("phone"),
+  email: text("email"),
+  /** Line printed at the bottom of receipts and invoices. */
+  receiptFooter: text("receipt_footer"),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
@@ -137,4 +144,61 @@ export const integrations = core.table(
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [primaryKey({ columns: [t.orgId, t.provider] })],
+);
+
+/** Gapless running numbers per shop and document type (PO-00001, GRN-00001, ...). */
+export const documentCounters = core.table(
+  "document_counters",
+  {
+    orgId: text("org_id").notNull(),
+    docType: text("doc_type").notNull(),
+    nextNo: integer("next_no").notNull().default(1),
+  },
+  (t) => [primaryKey({ columns: [t.orgId, t.docType] })],
+);
+
+/** Registered customers: for invoices, delivery notes and (later) the credit book. */
+export const customers = core.table(
+  "customers",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    orgId: text("org_id").notNull().references(() => organization.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    phone: text("phone"),
+    email: text("email"),
+    kraPin: text("kra_pin"),
+    address: text("address"),
+    creditLimit: numeric("credit_limit", { precision: 14, scale: 2 }),
+    active: boolean("active").notNull().default(true),
+    createdBy: text("created_by"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("customers_org_idx").on(t.orgId), uniqueIndex("customers_org_phone_uq").on(t.orgId, t.phone)],
+);
+
+/**
+ * Money a staff member owes the shop for a loss (a breakage they caused, a till shortage).
+ * Kenyan law (Employment Act s.19) only allows a wage deduction for loss caused by wilful
+ * default after the person has had a chance to explain, so a charge starts "open" with room
+ * for their response and is only "deducted" once someone settles it.
+ */
+export const staffCharges = core.table(
+  "staff_charges",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    orgId: text("org_id").notNull(),
+    userId: text("user_id").notNull().references(() => user.id),
+    branchId: uuid("branch_id").references(() => branches.id),
+    /** The stock adjustment that caused it, if any. */
+    adjustmentId: uuid("adjustment_id"),
+    amount: numeric("amount", { precision: 14, scale: 2 }).notNull(),
+    reason: text("reason").notNull(),
+    staffResponse: text("staff_response"),
+    status: text("status").notNull().default("open"), // open, deducted, paid, waived
+    settledBy: text("settled_by"),
+    settledAt: timestamp("settled_at", { withTimezone: true }),
+    createdBy: text("created_by"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("staff_charges_org_user_idx").on(t.orgId, t.userId)],
 );

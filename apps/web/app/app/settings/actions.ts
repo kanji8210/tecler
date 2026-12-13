@@ -2,10 +2,10 @@
 import { randomUUID } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { and, eq, getDb, member, user, withTenant } from "@tecler/db";
+import { and, eq, getDb, member, organization, user, withTenant } from "@tecler/db";
 import { PLAN_LIMITS, type AccessLevel, type Role } from "@tecler/platform";
-import { checkChange, newUserInput, staffInput, type Actor } from "@tecler/module-settings";
-import { audit, countActiveOwners, countStaff, createDepartment, saveStaff } from "@tecler/module-settings/server";
+import { checkChange, newUserInput, shopProfileInput, staffInput, type Actor } from "@tecler/module-settings";
+import { addBranch, audit, countActiveOwners, countStaff, createDepartment, listBranchesFull, saveShopProfile, saveStaff } from "@tecler/module-settings/server";
 import { getIntegrationValues, recordTest, saveIntegration } from "@tecler/module-settings/integrations";
 import { testConnection } from "@tecler/payments";
 import { getAuth } from "@/lib/auth";
@@ -128,4 +128,47 @@ export async function testIntegrationAction(provider: string): Promise<ActionSta
   await withTenant(db, shop.orgId, (tx) => recordTest(tx, shop.orgId, shop.userId, provider, r.ok, r.message));
   revalidatePath(`/app/settings/integrations/${provider}`);
   return r.ok ? { ok: r.message } : { error: r.message };
+}
+
+export async function saveShopProfileAction(_: ActionState, form: FormData): Promise<ActionState> {
+  const shop = await requirePermission("settings.company");
+  const parsed = shopProfileInput.safeParse({
+    name: form.get("name"),
+    legalName: form.get("legalName"),
+    kraPin: form.get("kraPin"),
+    vatRegistered: form.get("vatRegistered") === "on",
+    address: form.get("address"),
+    phone: form.get("phone"),
+    email: form.get("email"),
+    receiptFooter: form.get("receiptFooter"),
+  });
+  if (!parsed.success) return { error: parsed.error.issues[0]!.message };
+  const db = getDb();
+  await db.update(organization).set({ name: parsed.data.name }).where(eq(organization.id, shop.orgId));
+  await withTenant(db, shop.orgId, async (tx) => {
+    await saveShopProfile(tx, shop.orgId, parsed.data);
+    await audit(tx, { orgId: shop.orgId, userId: shop.userId, action: "shop.profile_updated", entity: "shop", entityId: shop.orgId, data: { kraPin: parsed.data.kraPin, vatRegistered: parsed.data.vatRegistered } });
+  });
+  revalidatePath("/app", "layout");
+  return { ok: "Shop details saved. They now print on your documents." };
+}
+
+export async function addBranchAction(_: ActionState, form: FormData): Promise<ActionState> {
+  const shop = await requirePermission("settings.branches");
+  const limit = PLAN_LIMITS[shop.plan].branches;
+  try {
+    const b = await withTenant(getDb(), shop.orgId, async (tx) => {
+      const count = (await listBranchesFull(tx)).length;
+      if (count >= limit) throw new Error(`LIMIT:${limit}`);
+      const row = await addBranch(tx, shop.orgId, { name: String(form.get("name") ?? ""), etimsBranchId: String(form.get("etimsBranchId") || "00") });
+      await audit(tx, { orgId: shop.orgId, userId: shop.userId, action: "branch.added", entity: "branch", entityId: row.id, data: { name: row.name } });
+      return row;
+    });
+    revalidatePath("/app/settings/shop");
+    return { ok: `${b.name} added. Give staff access to it under Users.` };
+  } catch (e) {
+    if (e instanceof Error && e.message.startsWith("LIMIT:")) return { error: `Your plan allows ${limit} branch(es).` };
+    const issue = (e as { issues?: { message: string }[] }).issues?.[0]?.message;
+    return { error: issue ?? "Could not add the branch." };
+  }
 }

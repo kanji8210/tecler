@@ -8,8 +8,8 @@ export const inventoryModule = defineModule({
   minPlan: "duka",
   levels: {
     read: "See products and stock (no costs)",
-    user: "Receive deliveries, stock takes, transfers",
-    manager: "Create products, edit prices and costs, adjust stock",
+    user: "Receive deliveries, record spoilage and breakages, stock takes",
+    manager: "Create products, edit prices and costs, adjust stock, charge losses to staff",
     admin: "Inventory settings",
   },
   defaults: { manager: "manager", supervisor: "user", cashier: "read", stock_clerk: "user", accountant: "read" },
@@ -20,12 +20,16 @@ export const inventoryModule = defineModule({
     "inventory.transfer": "user",
     "inventory.edit": "manager",
     "inventory.adjust": "manager",
+    "inventory.write_off": "user",
+    "inventory.charge_staff": "manager",
     "inventory.view_cost": "manager",
     "inventory.settings": "admin",
   },
   nav: [
     { label: "Products", href: "/app/products", icon: "Package", minLevel: "read" },
     { label: "Stock", href: "/app/stock", icon: "Boxes", minLevel: "read" },
+    { label: "Spoilage & adjustments", href: "/app/stock/adjustments", icon: "PackageX", minLevel: "user" },
+    { label: "Staff charges", href: "/app/stock/charges", icon: "HandCoins", minLevel: "manager" },
   ],
   publishes: ["stock.low"],
   subscribes: ["sale.completed"],
@@ -43,3 +47,50 @@ export const productInput = z.object({
   reorderLevel: z.coerce.number().nonnegative().optional().nullable(),
 });
 export type ProductInput = z.infer<typeof productInput>;
+
+export const ADJUSTMENT_REASONS = {
+  spoilage: { label: "Spoilage (gone bad)", sign: -1 },
+  breakage: { label: "Breakage", sign: -1 },
+  expired: { label: "Expired", sign: -1 },
+  damaged: { label: "Damaged", sign: -1 },
+  theft: { label: "Theft or missing", sign: -1 },
+  own_use: { label: "Shop or owner use", sign: -1 },
+  found: { label: "Found stock", sign: 1 },
+  count_correction: { label: "Count correction", sign: 0 },
+} as const;
+export type AdjustmentReason = keyof typeof ADJUSTMENT_REASONS;
+
+/** Reasons that can be charged to a staff member. */
+export const CHARGEABLE_REASONS: AdjustmentReason[] = ["breakage", "damaged", "theft", "spoilage", "expired"];
+
+export const adjustmentInput = z
+  .object({
+    branchId: z.string().uuid(),
+    reason: z.enum(Object.keys(ADJUSTMENT_REASONS) as [AdjustmentReason, ...AdjustmentReason[]]),
+    note: z.string().trim().max(500).optional().nullable(),
+    lines: z
+      .array(
+        z.object({
+          productId: z.string().uuid(),
+          /** Units. Losses are entered as positive numbers; count corrections may be signed. */
+          quantity: z.coerce.number().refine((n) => n !== 0, "Quantity can't be zero"),
+          unitCost: z.coerce.number().nonnegative().optional().nullable(),
+        }),
+      )
+      .min(1, "Add at least one product"),
+    /** Charge the loss to this staff member. */
+    chargeTo: z
+      .object({
+        userId: z.string().min(1),
+        /** "cost" charges what the shop paid, "price" charges the selling price, or give an amount. */
+        basis: z.enum(["cost", "price", "amount"]).default("cost"),
+        amount: z.coerce.number().nonnegative().optional().nullable(),
+      })
+      .optional()
+      .nullable(),
+  })
+  .refine((a) => !a.chargeTo || CHARGEABLE_REASONS.includes(a.reason), { message: "Only losses can be charged to staff", path: ["chargeTo"] });
+export type AdjustmentInput = z.input<typeof adjustmentInput>;
+
+export const CHARGE_STATUSES = ["open", "deducted", "paid", "waived"] as const;
+export type ChargeStatus = (typeof CHARGE_STATUSES)[number];

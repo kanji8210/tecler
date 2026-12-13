@@ -1,0 +1,57 @@
+# Running a whole shop: what TECLER covers and what's missing
+
+A Kenyan duka or mini-mart needs to buy, receive, store, sell, account for losses, pay people and stay right with KRA. This page lists what TECLER does today and what is still missing, in the order we suggest building it.
+
+## Added in this round
+
+| Area | What works |
+| --- | --- |
+| **Registration** | Shop profile (shop name, registered name, KRA PIN, VAT status, address, phone, email, receipt footer) printed on every document. Add branches with their KRA branch id. Supplier register (KRA PIN checked, payment terms). Customer register (phone normalised to 2547…, KRA PIN for tax invoices, credit limit set by managers). |
+| **Buying** | Purchase orders (LPO) numbered `PO-00001`, marked sent or cancelled, received in one or more deliveries. |
+| **Goods received** | GRN `GRN-00001` with supplier invoice and delivery note numbers, batch and expiry per line, against an order or without one. Updates cost prices by default. |
+| **Returns to supplier** | `RTS-00001`, by reason (damaged, expired, wrong item, quality, slow moving). Stock leaves at once; the return stays "awaiting credit" until it is closed as credited (with the supplier's credit note number) or replaced. Supplier list shows the money waiting on credits. Can't return more than is in stock. |
+| **Spoilage and breakages** | Write-offs `ADJ-00001` for spoilage, breakage, expiry, damage, theft, own use; managers can also add found stock or correct counts. Valued at cost, with a 30-day loss summary by reason. |
+| **Charging breakages to staff** | A manager can charge a loss to a staff member at cost, selling price or a set amount. The charge stays open while the person's explanation is recorded, then is marked deducted, paid or waived. Every step is in the audit log. |
+| **Documents** | Printable (and "Save as PDF") documents with the shop letterhead: Local Purchase Order, Goods Received Note, Goods Return / Debit Note, Stock Write-off Note, Staff Charge Note, and for every sale a thermal 80mm receipt, A4 (tax) invoice, credit note and delivery note. Numbers are gapless per shop and type. |
+
+Access rights: stock clerks and supervisors can receive goods, return to suppliers and record write-offs; only managers can add stock back, raise orders, register suppliers, close supplier credits and charge staff. Cashiers can register customers.
+
+### A note on charging staff
+
+Kenya's Employment Act (section 19) only allows a wage deduction for loss or damage caused by the employee's wilful default, after they have had a chance to explain, and all deductions together may not exceed two-thirds of their wages. That's why a charge starts open, keeps the person's explanation, and is never deducted automatically. Check with your HR adviser before deducting.
+
+## Still missing, in suggested order
+
+### 1. Stock control (next)
+- **Stock takes**: count sheets per shelf or category, blind counts, variance report and approval, posted as one adjustment.
+- **Transfers between branches** with a transfer note, in transit until the other branch receives it.
+- **Units and packs**: buy by carton or bale, sell by piece; open a carton into pieces.
+- **Batch and expiry stock**: GRNs capture batch and expiry already; next is stock by batch, near-expiry alerts and first-expiry-first-out.
+- **Product setup**: categories, brands, variants (size, colour), product images, bulk import from Excel, barcode label printing.
+- **Write-off approvals** above an amount set by the owner.
+
+### 2. Selling
+- **Customer returns and refunds** from the back office (the credit note logic exists in sync; it needs a screen and refund limits enforced).
+- **Shifts and cash-up**: opening float, cash drops, Z-report, expected vs counted cash and M-Pesa, shortages charged to the cashier through staff charges.
+- **Credit sales and debtors**: sell on account to registered customers within their credit limit, customer statements, payments received, ageing.
+- **Quotations and pro-forma invoices** that turn into a sale.
+- **Price lists and promotions**: wholesale prices, quantity breaks, happy hour, loyalty points.
+- **Receipt printing from the till** (Bluetooth, USB, network ESC/POS) and camera barcode scanning.
+
+### 3. Paying suppliers
+- Supplier invoices matched to GRNs, supplier payments (M-Pesa B2B, bank, cash), balances owed, ageing and supplier statements.
+- Landed cost (transport) spread over the delivery.
+
+### 4. Money and reports
+- Expenses and petty cash, a cash book, M-Pesa and bank reconciliation.
+- Daily sales summary, profit and loss, stock valuation, VAT summary for the VAT return.
+
+### 5. KRA eTIMS
+- Signing sales and QR codes on receipts (already planned).
+- Item registration with KRA, and reporting purchases, imports and stock movements (receipts, returns, write-offs) to eTIMS as OSCU requires. The movements added here are what will be reported.
+
+### 6. Sending documents
+- Send any document by email, SMS link or WhatsApp; server-side PDFs; customer and supplier statements.
+
+### 7. Getting started
+- A first-run wizard: KRA PIN, branches, import products and opening stock from Excel, invite staff by SMS.

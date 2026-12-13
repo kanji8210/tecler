@@ -14,6 +14,7 @@ export const movementKind = inventory.enum("movement_kind", [
   "adjustment",
   "stock_take",
   "disposal",
+  "supplier_return",
 ]);
 
 export const products = inventory.table(

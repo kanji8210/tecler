@@ -1,5 +1,8 @@
-import { and, eq, products, sql, stockMovements, type TenantTx } from "@tecler/db";
-import { productInput, type ProductInput } from "./index";
+import { round2 } from "@tecler/core";
+import {
+  allocateDocNo, and, desc, eq, events, inArray, products, sql, staffCharges, stockAdjustmentLines, stockAdjustments, stockMovements, user, type TenantTx,
+} from "@tecler/db";
+import { ADJUSTMENT_REASONS, adjustmentInput, productInput, type AdjustmentInput, type ChargeStatus, type ProductInput } from "./index";
 
 
 export type MovementKind = (typeof stockMovements.$inferInsert)["kind"];
@@ -76,4 +79,171 @@ export async function stockLevels(tx: TenantTx, branchId: string) {
     .where(eq(stockMovements.branchId, branchId))
     .groupBy(stockMovements.productId);
   return new Map(rows.map((r) => [r.productId, Number(r.onHand)]));
+}
+
+// ---------------------------------------------------------------------------
+// Stock adjustments: spoilage, breakages, expiries, theft, found stock.
+
+export interface AdjustmentResult {
+  id: string;
+  number: string;
+  totalCost: number;
+  chargeId: string | null;
+}
+
+/**
+ * Write stock off (or back on) with a reason. One adjustment document, one ledger movement per
+ * line, and optionally a charge against the staff member responsible, all in one transaction.
+ */
+export async function createAdjustment(tx: TenantTx, orgId: string, raw: AdjustmentInput, createdBy?: string): Promise<AdjustmentResult> {
+  const a = adjustmentInput.parse(raw);
+  const sign = ADJUSTMENT_REASONS[a.reason].sign;
+  const ids = a.lines.map((l) => l.productId);
+  const prods = await tx.select({ id: products.id, costPrice: products.costPrice, unitPrice: products.unitPrice }).from(products).where(inArray(products.id, ids));
+  const byId = new Map(prods.map((p) => [p.id, p]));
+
+  const lines = a.lines.map((l) => {
+    const p = byId.get(l.productId);
+    if (!p) throw new Error(`Unknown product ${l.productId}`);
+    const qty = sign === 0 ? l.quantity : sign * Math.abs(l.quantity);
+    const unitCost = l.unitCost ?? Number(p.costPrice ?? 0);
+    return { productId: l.productId, qty, unitCost, unitPrice: Number(p.unitPrice) };
+  });
+  const totalCost = round2(lines.reduce((s, l) => s + l.qty * l.unitCost, 0));
+  const number = await allocateDocNo(tx, orgId, "stock_adjustment");
+
+  const [doc] = await tx
+    .insert(stockAdjustments)
+    .values({
+      orgId,
+      branchId: a.branchId,
+      number,
+      reason: a.reason,
+      note: a.note ?? null,
+      totalCost: totalCost.toFixed(2),
+      responsibleUserId: a.chargeTo?.userId ?? null,
+      createdBy: createdBy ?? null,
+    })
+    .returning({ id: stockAdjustments.id });
+
+  await tx.insert(stockAdjustmentLines).values(
+    lines.map((l) => ({ orgId, adjustmentId: doc!.id, productId: l.productId, quantity: String(l.qty), unitCost: l.unitCost.toFixed(2) })),
+  );
+  for (const l of lines) {
+    await recordMovement(tx, {
+      orgId,
+      branchId: a.branchId,
+      productId: l.productId,
+      kind: l.qty < 0 && a.reason !== "count_correction" ? "disposal" : "adjustment",
+      quantity: l.qty,
+      unitCost: l.unitCost,
+      referenceType: "stock_adjustment",
+      referenceId: doc!.id,
+      note: a.reason,
+      createdBy,
+    });
+  }
+
+  let chargeId: string | null = null;
+  if (a.chargeTo) {
+    const lost = lines.filter((l) => l.qty < 0);
+    const amount =
+      a.chargeTo.basis === "amount"
+        ? (a.chargeTo.amount ?? 0)
+        : round2(lost.reduce((s, l) => s + Math.abs(l.qty) * (a.chargeTo!.basis === "price" ? l.unitPrice : l.unitCost), 0));
+    if (amount > 0) {
+      const [c] = await tx
+        .insert(staffCharges)
+        .values({
+          orgId,
+          userId: a.chargeTo.userId,
+          branchId: a.branchId,
+          adjustmentId: doc!.id,
+          amount: amount.toFixed(2),
+          reason: `${ADJUSTMENT_REASONS[a.reason].label} · ${number}${a.note ? ` · ${a.note}` : ""}`,
+          createdBy: createdBy ?? null,
+        })
+        .returning({ id: staffCharges.id });
+      chargeId = c!.id;
+    }
+  }
+
+  await tx.insert(events).values({ orgId, type: "stock.adjusted", payload: { adjustmentId: doc!.id, number, reason: a.reason, totalCost, chargeId } });
+  return { id: doc!.id, number, totalCost, chargeId };
+}
+
+export async function listAdjustments(tx: TenantTx, limit = 100) {
+  return tx
+    .select({
+      id: stockAdjustments.id,
+      number: stockAdjustments.number,
+      reason: stockAdjustments.reason,
+      note: stockAdjustments.note,
+      totalCost: stockAdjustments.totalCost,
+      createdAt: stockAdjustments.createdAt,
+      createdByName: user.name,
+      responsibleUserId: stockAdjustments.responsibleUserId,
+    })
+    .from(stockAdjustments)
+    .leftJoin(user, eq(user.id, stockAdjustments.createdBy))
+    .orderBy(desc(stockAdjustments.createdAt))
+    .limit(limit);
+}
+
+/** Losses by reason over the last `days` days, valued at cost (positive numbers). */
+export async function lossSummary(tx: TenantTx, days = 30) {
+  const rows = await tx
+    .select({ reason: stockAdjustments.reason, value: sql<string>`-sum(${stockAdjustments.totalCost})`, count: sql<number>`count(*)::int` })
+    .from(stockAdjustments)
+    .where(sql`${stockAdjustments.createdAt} > now() - make_interval(days => ${days}) and ${stockAdjustments.totalCost} < 0`)
+    .groupBy(stockAdjustments.reason);
+  return rows.map((r) => ({ reason: r.reason, value: Number(r.value), count: r.count }));
+}
+
+// ---------------------------------------------------------------------------
+// Staff charges
+
+export async function listStaffCharges(tx: TenantTx, filter: { status?: ChargeStatus; userId?: string } = {}) {
+  const conds = [
+    filter.status ? eq(staffCharges.status, filter.status) : undefined,
+    filter.userId ? eq(staffCharges.userId, filter.userId) : undefined,
+  ].filter(Boolean);
+  return tx
+    .select({
+      id: staffCharges.id,
+      userId: staffCharges.userId,
+      userName: user.name,
+      amount: staffCharges.amount,
+      reason: staffCharges.reason,
+      staffResponse: staffCharges.staffResponse,
+      status: staffCharges.status,
+      adjustmentId: staffCharges.adjustmentId,
+      createdAt: staffCharges.createdAt,
+      settledAt: staffCharges.settledAt,
+    })
+    .from(staffCharges)
+    .leftJoin(user, eq(user.id, staffCharges.userId))
+    .where(conds.length ? and(...conds) : undefined)
+    .orderBy(desc(staffCharges.createdAt))
+    .limit(200);
+}
+
+/** Record the staff member's explanation, then settle: deducted from pay, paid in cash, or waived. */
+export async function updateStaffCharge(
+  tx: TenantTx,
+  id: string,
+  change: { staffResponse?: string | null; status?: ChargeStatus },
+  by: string,
+) {
+  const settled = change.status && change.status !== "open";
+  const [row] = await tx
+    .update(staffCharges)
+    .set({
+      ...(change.staffResponse !== undefined ? { staffResponse: change.staffResponse } : {}),
+      ...(change.status ? { status: change.status } : {}),
+      ...(settled ? { settledBy: by, settledAt: new Date() } : {}),
+    })
+    .where(eq(staffCharges.id, id))
+    .returning();
+  return row ?? null;
 }

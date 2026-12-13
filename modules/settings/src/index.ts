@@ -28,6 +28,7 @@ export const settingsModule = defineModule({
     "settings.integrations": "admin",
   },
   nav: [
+    { label: "Shop profile", href: "/app/settings/shop", icon: "Store", minLevel: "admin" },
     { label: "Users", href: "/app/settings/users", icon: "Users", minLevel: "manager" },
     { label: "Departments", href: "/app/settings/departments", icon: "Network", minLevel: "manager" },
     { label: "Integrations", href: "/app/settings/integrations", icon: "Plug", minLevel: "admin" },
@@ -71,3 +72,23 @@ export const departmentInput = z.object({
 });
 
 export const DEFAULT_DEPARTMENTS = ["Management", "Sales floor", "Stores", "Accounts"];
+
+const blank = (max: number) => z.string().trim().max(max).optional().nullable().transform((v) => (v ? v : null));
+
+/** The shop's registration details, printed on every document. */
+export const shopProfileInput = z.object({
+  name: z.string().trim().min(2, "Enter the shop name").max(120),
+  legalName: blank(160),
+  kraPin: z.string().trim().toUpperCase().regex(/^[AP]\d{9}[A-Z]$/, "KRA PIN looks like P051234567X").optional().nullable().or(z.literal("").transform(() => null)),
+  vatRegistered: z.boolean().default(false),
+  address: blank(300),
+  phone: blank(30),
+  email: z.string().trim().toLowerCase().email("Enter a valid email").optional().nullable().or(z.literal("").transform(() => null)),
+  receiptFooter: blank(200),
+});
+export type ShopProfileInput = z.input<typeof shopProfileInput>;
+
+export const branchInput = z.object({
+  name: z.string().trim().min(2, "Enter the branch name").max(80),
+  etimsBranchId: z.string().trim().regex(/^\d{2}$/, "KRA branch id is two digits, e.g. 01").default("00"),
+});

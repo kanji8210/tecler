@@ -13,6 +13,8 @@ const nextConfig: NextConfig = {
     "@tecler/module-inventory",
     "@tecler/module-settings",
     "@tecler/module-analytics",
+    "@tecler/module-procurement",
+    "@tecler/module-crm",
   ],
   serverExternalPackages: ["postgres"],
 };

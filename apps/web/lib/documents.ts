@@ -1,0 +1,251 @@
+import "server-only";
+import {
+  and, branches, customers, eq, goodsReceiptLines, goodsReceipts, orgSettings, organization, payments, products, purchaseOrderLines, purchaseOrders,
+  saleLines, sales, staffCharges, stockAdjustmentLines, stockAdjustments, supplierReturnLines, supplierReturns, suppliers, user, type TenantTx,
+} from "@tecler/db";
+import { ADJUSTMENT_REASONS } from "@tecler/module-inventory";
+import { RETURN_REASONS } from "@tecler/module-procurement";
+import { fmtDate, fmtDateTime } from "./options";
+import { CHARGE_STATUS, PO_STATUS, RETURN_STATUS } from "./labels";
+import { kes } from "./utils";
+
+/** Everything a printed document needs. One layout renders them all. */
+export interface DocModel {
+  title: string;
+  number: string;
+  date: string;
+  /** "receipt" prints 80mm wide for thermal printers; "a4" for everything else. */
+  format: "a4" | "receipt";
+  party?: { label: string; name: string; lines: string[] };
+  meta: [string, string][];
+  columns: { key: string; label: string; align?: "right" }[];
+  rows: Record<string, string>[];
+  totals: [string, string][];
+  notes?: string | null;
+  signatures: string[];
+  footer?: string | null;
+}
+
+export interface Letterhead {
+  name: string;
+  legalName: string | null;
+  kraPin: string | null;
+  vatRegistered: boolean;
+  address: string | null;
+  phone: string | null;
+  email: string | null;
+  receiptFooter: string | null;
+  branch?: string;
+}
+
+export const DOC_KINDS = ["purchase-order", "goods-receipt", "supplier-return", "stock-adjustment", "staff-charge", "sale"] as const;
+export type DocKind = (typeof DOC_KINDS)[number];
+
+/** Permission needed to open each kind of document. */
+export const DOC_PERMISSION: Record<DocKind, string> = {
+  "purchase-order": "procurement.view",
+  "goods-receipt": "procurement.view",
+  "supplier-return": "procurement.view",
+  "stock-adjustment": "inventory.write_off",
+  "staff-charge": "inventory.charge_staff",
+  sale: "pos.reports",
+};
+
+export async function letterhead(tx: TenantTx, orgId: string, branchId?: string): Promise<Letterhead> {
+  const [org] = await tx.select({ name: organization.name }).from(organization).where(eq(organization.id, orgId)).limit(1);
+  const [s] = await tx.select().from(orgSettings).limit(1);
+  const [b] = branchId ? await tx.select({ name: branches.name }).from(branches).where(eq(branches.id, branchId)).limit(1) : [];
+  return {
+    name: org?.name ?? "My shop",
+    legalName: s?.legalName ?? null,
+    kraPin: s?.kraPin ?? null,
+    vatRegistered: s?.vatRegistered ?? false,
+    address: s?.address ?? null,
+    phone: s?.phone ?? null,
+    email: s?.email ?? null,
+    receiptFooter: s?.receiptFooter ?? null,
+    branch: b?.name,
+  };
+}
+
+const n = (v: string | number | null | undefined) => Number(v ?? 0);
+const qty = (v: string | number) => String(Number(v));
+const money = (v: string | number) => kes(n(v));
+
+async function supplierParty(tx: TenantTx, id: string, label: string) {
+  const [s] = await tx.select().from(suppliers).where(eq(suppliers.id, id)).limit(1);
+  return { label, name: s?.name ?? "Unknown supplier", lines: [s?.address, s?.phone, s?.email, s?.kraPin && `KRA PIN ${s.kraPin}`].filter(Boolean) as string[] };
+}
+
+async function personName(tx: TenantTx, id: string | null) {
+  if (!id) return "—";
+  const [u] = await tx.select({ name: user.name }).from(user).where(eq(user.id, id)).limit(1);
+  return u?.name ?? "—";
+}
+
+/** Load a document by kind and id, or null if this shop has no such document. */
+export async function loadDocument(tx: TenantTx, orgId: string, kind: DocKind, id: string, as?: string): Promise<{ doc: DocModel; head: Letterhead } | null> {
+  switch (kind) {
+    case "purchase-order": {
+      const [po] = await tx.select().from(purchaseOrders).where(eq(purchaseOrders.id, id)).limit(1);
+      if (!po) return null;
+      const lines = await tx
+        .select({ name: products.name, unit: products.unit, barcode: products.barcode, quantity: purchaseOrderLines.quantity, unitCost: purchaseOrderLines.unitCost })
+        .from(purchaseOrderLines).innerJoin(products, eq(products.id, purchaseOrderLines.productId)).where(eq(purchaseOrderLines.poId, id));
+      return {
+        head: await letterhead(tx, orgId, po.branchId),
+        doc: {
+          title: "Local Purchase Order",
+          number: po.number,
+          date: fmtDate(po.createdAt),
+          format: "a4",
+          party: await supplierParty(tx, po.supplierId, "To supplier"),
+          meta: [["Status", PO_STATUS[po.status]!], ["Deliver by", fmtDate(po.expectedAt)], ["Raised by", await personName(tx, po.createdBy)]],
+          columns: [{ key: "item", label: "Item" }, { key: "code", label: "Barcode" }, { key: "qty", label: "Qty", align: "right" }, { key: "cost", label: "Unit cost", align: "right" }, { key: "amount", label: "Amount", align: "right" }],
+          rows: lines.map((l) => ({ item: l.name, code: l.barcode ?? "", qty: `${qty(l.quantity)} ${l.unit}`, cost: money(l.unitCost), amount: kes(n(l.quantity) * n(l.unitCost)) })),
+          totals: [["Order total", money(po.total)]],
+          notes: po.note,
+          signatures: ["Authorised by", "Received by supplier"],
+        },
+      };
+    }
+    case "goods-receipt": {
+      const [g] = await tx.select().from(goodsReceipts).where(eq(goodsReceipts.id, id)).limit(1);
+      if (!g) return null;
+      const lines = await tx
+        .select({ name: products.name, unit: products.unit, quantity: goodsReceiptLines.quantity, unitCost: goodsReceiptLines.unitCost, batchNo: goodsReceiptLines.batchNo, expiresOn: goodsReceiptLines.expiresOn })
+        .from(goodsReceiptLines).innerJoin(products, eq(products.id, goodsReceiptLines.productId)).where(eq(goodsReceiptLines.receiptId, id));
+      const [po] = g.poId ? await tx.select({ number: purchaseOrders.number }).from(purchaseOrders).where(eq(purchaseOrders.id, g.poId)).limit(1) : [];
+      return {
+        head: await letterhead(tx, orgId, g.branchId),
+        doc: {
+          title: "Goods Received Note",
+          number: g.number,
+          date: fmtDateTime(g.receivedAt),
+          format: "a4",
+          party: await supplierParty(tx, g.supplierId, "From supplier"),
+          meta: [["Purchase order", po?.number ?? "—"], ["Supplier invoice", g.supplierInvoiceNo ?? "—"], ["Delivery note", g.deliveryNoteNo ?? "—"], ["Received by", await personName(tx, g.receivedBy)]],
+          columns: [{ key: "item", label: "Item" }, { key: "batch", label: "Batch / expiry" }, { key: "qty", label: "Qty", align: "right" }, { key: "cost", label: "Unit cost", align: "right" }, { key: "amount", label: "Amount", align: "right" }],
+          rows: lines.map((l) => ({ item: l.name, batch: [l.batchNo, l.expiresOn].filter(Boolean).join(" · "), qty: `${qty(l.quantity)} ${l.unit}`, cost: money(l.unitCost), amount: kes(n(l.quantity) * n(l.unitCost)) })),
+          totals: [["Value received", money(g.total)]],
+          notes: g.note,
+          signatures: ["Delivered by (driver)", "Received and checked by"],
+        },
+      };
+    }
+    case "supplier-return": {
+      const [r] = await tx.select().from(supplierReturns).where(eq(supplierReturns.id, id)).limit(1);
+      if (!r) return null;
+      const lines = await tx
+        .select({ name: products.name, unit: products.unit, quantity: supplierReturnLines.quantity, unitCost: supplierReturnLines.unitCost })
+        .from(supplierReturnLines).innerJoin(products, eq(products.id, supplierReturnLines.productId)).where(eq(supplierReturnLines.returnId, id));
+      return {
+        head: await letterhead(tx, orgId, r.branchId),
+        doc: {
+          title: "Goods Return Note / Debit Note",
+          number: r.number,
+          date: fmtDate(r.createdAt),
+          format: "a4",
+          party: await supplierParty(tx, r.supplierId, "Returned to"),
+          meta: [["Reason", RETURN_REASONS[r.reason as keyof typeof RETURN_REASONS] ?? r.reason], ["Status", RETURN_STATUS[r.status] ?? r.status], ["Supplier credit note", r.supplierCreditRef ?? "—"]],
+          columns: [{ key: "item", label: "Item" }, { key: "qty", label: "Qty", align: "right" }, { key: "cost", label: "Unit cost", align: "right" }, { key: "amount", label: "Amount", align: "right" }],
+          rows: lines.map((l) => ({ item: l.name, qty: `${qty(l.quantity)} ${l.unit}`, cost: money(l.unitCost), amount: kes(n(l.quantity) * n(l.unitCost)) })),
+          totals: [["Amount to be credited", money(r.total)]],
+          notes: [r.note, "Please issue a credit note or replace these goods, quoting this number."].filter(Boolean).join("\n"),
+          signatures: ["Released by", "Received by supplier's representative"],
+        },
+      };
+    }
+    case "stock-adjustment": {
+      const [a] = await tx.select().from(stockAdjustments).where(eq(stockAdjustments.id, id)).limit(1);
+      if (!a) return null;
+      const lines = await tx
+        .select({ name: products.name, unit: products.unit, quantity: stockAdjustmentLines.quantity, unitCost: stockAdjustmentLines.unitCost })
+        .from(stockAdjustmentLines).innerJoin(products, eq(products.id, stockAdjustmentLines.productId)).where(eq(stockAdjustmentLines.adjustmentId, id));
+      return {
+        head: await letterhead(tx, orgId, a.branchId),
+        doc: {
+          title: "Stock Write-off Note",
+          number: a.number,
+          date: fmtDateTime(a.createdAt),
+          format: "a4",
+          meta: [["Reason", ADJUSTMENT_REASONS[a.reason].label], ["Recorded by", await personName(tx, a.createdBy)], ["Responsible", await personName(tx, a.responsibleUserId)]],
+          columns: [{ key: "item", label: "Item" }, { key: "qty", label: "Qty", align: "right" }, { key: "cost", label: "Unit cost", align: "right" }, { key: "amount", label: "Value", align: "right" }],
+          rows: lines.map((l) => ({ item: l.name, qty: `${qty(l.quantity)} ${l.unit}`, cost: money(l.unitCost), amount: kes(n(l.quantity) * n(l.unitCost)) })),
+          totals: [["Total at cost", money(a.totalCost)]],
+          notes: a.note,
+          signatures: ["Recorded by", "Approved by (manager)"],
+        },
+      };
+    }
+    case "staff-charge": {
+      const [c] = await tx.select().from(staffCharges).where(eq(staffCharges.id, id)).limit(1);
+      if (!c) return null;
+      return {
+        head: await letterhead(tx, orgId, c.branchId ?? undefined),
+        doc: {
+          title: "Staff Charge Note",
+          number: `SC-${c.id.slice(0, 8).toUpperCase()}`,
+          date: fmtDate(c.createdAt),
+          format: "a4",
+          party: { label: "Charged to", name: await personName(tx, c.userId), lines: [] },
+          meta: [["Status", CHARGE_STATUS[c.status] ?? c.status], ["Settled", fmtDate(c.settledAt)]],
+          columns: [{ key: "what", label: "Loss" }, { key: "amount", label: "Amount", align: "right" }],
+          rows: [{ what: c.reason, amount: money(c.amount) }],
+          totals: [["Amount charged", money(c.amount)]],
+          notes: `Staff member's explanation: ${c.staffResponse ?? "(not yet recorded)"}\n\nUnder the Employment Act a deduction for loss is only lawful where the loss was caused by the employee's wilful default and they have had a chance to explain. Total deductions may not exceed two-thirds of wages.`,
+          signatures: ["Staff member", "Manager"],
+        },
+      };
+    }
+    case "sale": {
+      const [s] = await tx.select().from(sales).where(eq(sales.id, id)).limit(1);
+      if (!s) return null;
+      const lines = await tx.select().from(saleLines).where(eq(saleLines.saleId, id)).orderBy(saleLines.lineNo);
+      const pays = await tx.select().from(payments).where(eq(payments.saleId, id));
+      const [cust] = s.buyerPin ? await tx.select().from(customers).where(and(eq(customers.kraPin, s.buyerPin), eq(customers.active, true))).limit(1) : [];
+      const head = await letterhead(tx, orgId, s.branchId);
+      const kind = as === "invoice" || as === "delivery" ? as : "receipt";
+      const isCredit = s.status === "credit_note";
+      const title = isCredit ? "Credit Note" : kind === "invoice" ? (head.vatRegistered ? "Tax Invoice" : "Invoice") : kind === "delivery" ? "Delivery Note" : "Sales Receipt";
+      const number = s.etimsInvoiceNo ? `INV-${String(s.etimsInvoiceNo).padStart(6, "0")}` : `S-${s.id.slice(0, 8).toUpperCase()}`;
+      const party = s.buyerName || s.buyerPin || cust
+        ? { label: kind === "delivery" ? "Deliver to" : "Bill to", name: cust?.name ?? s.buyerName ?? "Customer", lines: [cust?.address, cust?.phone && `0${cust.phone.slice(3)}`, s.buyerPin && `KRA PIN ${s.buyerPin}`].filter(Boolean) as string[] }
+        : undefined;
+      const etims = s.etimsReceipt as { rcptSign?: string; intrlData?: string; sdcId?: string } | null;
+      if (kind === "delivery") {
+        return {
+          head,
+          doc: {
+            title, number: `DN-${number}`, date: fmtDateTime(s.soldAt), format: "a4", party,
+            meta: [["Invoice", number]],
+            columns: [{ key: "item", label: "Item" }, { key: "qty", label: "Qty", align: "right" }, { key: "check", label: "Received ✓", align: "right" }],
+            rows: lines.map((l) => ({ item: l.name, qty: qty(l.quantity), check: "" })),
+            totals: [["Items", String(lines.reduce((t, l) => t + n(l.quantity), 0))]],
+            signatures: ["Delivered by", "Received in good order by (name, ID, signature)"],
+          },
+        };
+      }
+      return {
+        head,
+        doc: {
+          title,
+          number,
+          date: fmtDateTime(s.soldAt),
+          format: kind === "receipt" ? "receipt" : "a4",
+          party,
+          meta: [
+            ["Paid by", pays.map((p) => `${p.method.toUpperCase()} ${money(p.amount)}${p.providerRef ? ` (${p.providerRef})` : ""}`).join(", ") || "—"],
+            ["KRA eTIMS", s.etimsStatus === "signed" ? `Signed${etims?.sdcId ? ` · ${etims.sdcId}` : ""}` : s.etimsStatus === "pending" ? "Pending signature" : s.etimsStatus],
+          ],
+          columns: [{ key: "item", label: "Item" }, { key: "qty", label: "Qty", align: "right" }, { key: "price", label: "Price", align: "right" }, { key: "amount", label: "Amount", align: "right" }],
+          rows: lines.map((l) => ({ item: `${l.name} (${l.taxType})`, qty: qty(l.quantity), price: money(l.unitPrice), amount: money(l.total) })),
+          totals: [["Taxable", money(s.totalTaxable)], ["VAT", money(s.totalTax)], [isCredit ? "Credit total" : "Total", money(s.total)]],
+          notes: etims?.rcptSign ? `eTIMS receipt signature: ${etims.rcptSign}` : null,
+          signatures: kind === "invoice" ? ["Issued by", "Customer"] : [],
+          footer: head.receiptFooter,
+        },
+      };
+    }
+  }
+}
