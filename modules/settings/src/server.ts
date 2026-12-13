@@ -1,11 +1,11 @@
 import { randomBytes, scrypt as scryptCb, timingSafeEqual } from "node:crypto";
 import { promisify } from "node:util";
 import {
-  and, asc, auditLog, branches, departments, desc, eq, member, staff, staffAccess, staffBranches, user,
+  and, asc, auditLog, branches, departments, desc, eq, member, orgSettings, staff, staffAccess, staffBranches, user,
   type TenantTx,
 } from "@tecler/db";
 import { ROLE_PRESETS, type AccessLevel, type Role } from "@tecler/platform";
-import { DEFAULT_DEPARTMENTS, departmentInput, staffInput, type StaffInput } from "./index";
+import { DEFAULT_DEPARTMENTS, branchInput, departmentInput, shopProfileInput, staffInput, type ShopProfileInput, type StaffInput } from "./index";
 
 const scrypt = promisify(scryptCb) as (pw: string, salt: Buffer, len: number) => Promise<Buffer>;
 
@@ -208,4 +208,40 @@ export async function createDepartment(tx: TenantTx, orgId: string, actorId: str
 
 export async function listBranches(tx: TenantTx) {
   return tx.select({ id: branches.id, name: branches.name }).from(branches).orderBy(asc(branches.createdAt));
+}
+
+// ---------------------------------------------------------------------------
+// Shop profile and branches (registration)
+
+export async function getShopProfile(tx: TenantTx) {
+  const [s] = await tx.select().from(orgSettings).limit(1);
+  return s ?? null;
+}
+
+/** Save the KRA PIN, legal name and contact details. The shop name itself lives on the organization. */
+export async function saveShopProfile(tx: TenantTx, orgId: string, raw: ShopProfileInput) {
+  const p = shopProfileInput.parse(raw);
+  const values = {
+    kraPin: p.kraPin,
+    vatRegistered: p.vatRegistered,
+    legalName: p.legalName,
+    address: p.address,
+    phone: p.phone,
+    email: p.email,
+    receiptFooter: p.receiptFooter,
+    updatedAt: new Date(),
+  };
+  await tx.insert(orgSettings).values({ orgId, ...values }).onConflictDoUpdate({ target: orgSettings.orgId, set: values });
+  return p;
+}
+
+/** Every branch with its KRA branch id. */
+export async function listBranchesFull(tx: TenantTx) {
+  return tx.select().from(branches).orderBy(asc(branches.createdAt));
+}
+
+export async function addBranch(tx: TenantTx, orgId: string, raw: { name: string; etimsBranchId?: string }) {
+  const b = branchInput.parse(raw);
+  const [row] = await tx.insert(branches).values({ orgId, name: b.name, etimsBranchId: b.etimsBranchId }).returning();
+  return row!;
 }

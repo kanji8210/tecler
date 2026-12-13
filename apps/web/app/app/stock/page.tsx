@@ -24,7 +24,7 @@ export default async function Stock() {
           <ul className="mt-2 list-disc pl-5 text-sm">{low.map((p) => <li key={p.id}>{p.name}: {levels.get(p.id) ?? 0} left</li>)}</ul>
         )}
       </Card>
-      <p className="text-sm text-muted">Receiving, transfers and stock takes arrive in phase 2.</p>
+      <p className="text-sm text-muted">Receive deliveries under Buying, write off spoilage and breakages under Spoilage &amp; adjustments. Transfers between branches and stock takes are next.</p>
     </div>
   );
 }

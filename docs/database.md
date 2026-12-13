@@ -7,8 +7,8 @@ TECLER uses one Postgres database for every shop. Each shop is an `organization`
 | Schema | Tables |
 | --- | --- |
 | `public` | Better Auth: `user`, `session`, `account`, `verification`, `organization`, `member`, `invitation` |
-| `core` | `org_settings`, `branches`, `events` (outbox), `audit_log` (append-only), `departments`, `staff`, `staff_branches`, `staff_access`, `integrations` (encrypted keys) |
-| `inventory` | `products`, `stock_movements`, view `stock_levels` |
+| `core` | `org_settings`, `branches`, `events` (outbox), `audit_log` (append-only), `departments`, `staff`, `staff_branches`, `staff_access`, `integrations` (encrypted keys), `customers`, `staff_charges`, `document_counters` |
+| `inventory` | `products`, `stock_movements`, view `stock_levels`, `suppliers`, `purchase_orders`, `goods_receipts`, `supplier_returns`, `stock_adjustments` (each with `_lines`) |
 | `pos` | `sales`, `sale_lines`, `payments`, `invoice_counters` |
 
 ## Row-level security
@@ -48,6 +48,10 @@ Because the policies are `FORCE`d, the owner role is also filtered unless it is 
 ## Analytics tables
 
 Migrations `0006_analytics` and `0007_analytics_rls` add `inventory.reorder_rules` and `inventory.demand_forecasts`, both with the same shop isolation policy. They live in the `inventory` schema so the default privileges above already cover them. If your database was set up without `alter default privileges`, run the `grant select, insert, update, delete on all tables` line again after migrating.
+
+## Shop management tables
+
+Migrations `0011_shop_management` and `0012_shop_management_rls` add suppliers, purchasing, returns, write-offs, staff charges, customers and document counters, all with the same shop isolation policy. They live in the existing `core` and `inventory` schemas, so the grants above cover them; 0012 also grants them to `tecler_app` when that role exists.
 
 ## Background workers
 

@@ -17,7 +17,11 @@ Phase 1, the foundation. What works today:
 - **Integrations.** Each shop connects its own M-Pesa (Daraja), Pesapal, card terminal, KRA eTIMS and SMS accounts. Keys are encrypted, and M-Pesa, Pesapal and SMS keys have a live connection test.
 - **Back office.** Products with opening stock and reorder alerts, stock levels and sales.
 - **Analytics.** Per-product performance (sales speed and trend, margin, GMROI, sell-through, days of stock left, ABC×XYZ grades, dead stock), 14-day demand forecasts with a likely range, and Odoo-style min/max reorder suggestions with a CSV export. Forecasts rebuild nightly. See [docs/analytics.md](docs/analytics.md).
-- **Modules.** POS, Inventory and Analytics are live. Procurement, CRM and Accounting are registered as "coming soon" and switch on by plan.
+- **Buying.** Supplier register, purchase orders (LPO), goods received notes and returns to suppliers that wait for the supplier's credit.
+- **Spoilage and breakages.** Write-offs with a reason and a loss summary, and breakages charged to staff with their explanation on record.
+- **Registration.** Shop profile (KRA PIN, registered name, contacts), branches, suppliers and customers.
+- **Documents.** Printable LPO, GRN, return note, write-off note, staff charge note, receipt, tax invoice, credit note and delivery note, with gapless numbers. See [docs/shop-management.md](docs/shop-management.md).
+- **Modules.** POS, Inventory, Procurement, CRM (customers) and Analytics are live. Accounting is next.
 - **Postgres with row-level security.** One database, every table scoped to a shop. Tested so one shop can never read or write another's data.
 - **Tax engine** for eTIMS tax types A to E, gapless invoice numbers per branch, credit notes instead of deletes.
 - eTIMS OSCU payload builder and an M-Pesa adapter stub (sandbox, not yet certified).
@@ -44,6 +48,8 @@ See [docs/database.md](docs/database.md) for the database role setup.
 apps/web            Next.js app: back office, till, API routes, service worker
 modules/pos         Sales, payments, invoice numbers, sync
 modules/inventory   Products, stock ledger, stock levels
+modules/procurement Suppliers, purchase orders, goods received, returns to supplier
+modules/crm         Customer register
 modules/settings    Users, departments, access rights, integrations, audit log
 packages/platform   Module registry: plans, dependencies, permissions, navigation
 packages/db         Drizzle schema, migrations, tenant helper
@@ -57,6 +63,7 @@ packages/payments   Payment gateway interface and M-Pesa adapter
 - [Architecture](docs/architecture.md)
 - [Database and security](docs/database.md)
 - [Analytics and forecasting](docs/analytics.md)
+- [Running a whole shop: coverage and gaps](docs/shop-management.md)
 - [Conception documents](docs/conception/README.md)
 - [Tax and market requirements](docs/research.md)
 - [Brand](brand/README.md)
@@ -67,4 +74,4 @@ packages/payments   Payment gateway interface and M-Pesa adapter
 2. M-Pesa Daraja STK push and payment confirmation
 3. Camera barcode scanning and receipt printing (Bluetooth, USB, network)
 4. Events worker (pg-boss)
-5. Procurement and suppliers module, with purchase orders made from the reorder list
+5. Stock takes, branch transfers and shifts with cash-up (see [docs/shop-management.md](docs/shop-management.md) for the full list)
