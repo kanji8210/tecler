@@ -12,7 +12,7 @@ const TAX_OPTIONS = [
   ["D", "D · Non-VAT"],
 ];
 
-export function ProductForm() {
+export function ProductForm({ sections }: { sections: { id: string; name: string }[] }) {
   const [state, action, pending] = useActionState<FormState, FormData>(addProduct, {});
   return (
     <form action={action} className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
@@ -24,6 +24,13 @@ export function ProductForm() {
         <Label htmlFor="taxType">KRA tax type</Label>
         <select id="taxType" name="taxType" defaultValue="B" className="min-h-11 rounded-lg border border-line bg-white px-3 text-sm">
           {TAX_OPTIONS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+        </select>
+      </div>
+      <div className="flex flex-col gap-1.5">
+        <Label htmlFor="sectionId">Section</Label>
+        <select id="sectionId" name="sectionId" defaultValue="" className="min-h-11 rounded-lg border border-line bg-white px-3 text-sm">
+          <option value="">No section</option>
+          {sections.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
         </select>
       </div>
       <div className="flex flex-col gap-1.5"><Label htmlFor="unit">Unit</Label><Input id="unit" name="unit" defaultValue="pc" /></div>

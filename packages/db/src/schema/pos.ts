@@ -1,7 +1,7 @@
 /** POS module: sales, lines, payments and gapless eTIMS invoice counters. */
 import { char, index, integer, jsonb, numeric, pgSchema, primaryKey, text, timestamp, uuid } from "drizzle-orm/pg-core";
 import { branches } from "./core";
-import { products } from "./inventory";
+import { products, sections } from "./inventory";
 
 export const pos = pgSchema("pos");
 
@@ -32,6 +32,7 @@ export const sales = pos.table(
   },
   (t) => [
     index("sales_org_sold_idx").on(t.orgId, t.soldAt),
+    index("sales_org_cashier_sold_idx").on(t.orgId, t.cashierId, t.soldAt),
     index("sales_etims_pending_idx").on(t.etimsStatus, t.orgId),
   ],
 );
@@ -44,6 +45,8 @@ export const saleLines = pos.table(
     saleId: uuid("sale_id").notNull().references(() => sales.id, { onDelete: "cascade" }),
     lineNo: integer("line_no").notNull(),
     productId: uuid("product_id").references(() => products.id),
+    /** The product's section when it was sold, so moving a product later keeps old reports as they were. */
+    sectionId: uuid("section_id").references(() => sections.id, { onDelete: "set null" }),
     name: text("name").notNull(),
     itemCode: text("item_code"),
     classCode: text("class_code"),
