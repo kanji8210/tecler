@@ -2,11 +2,11 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
-  Boxes, ChartColumn, ClipboardList, Contact, FileText, HandCoins, LayoutDashboard, PackageCheck, PackageX, Store, Truck, Undo2, Network, Package, Plug, Receipt, ScrollText, ShoppingBasket, ShoppingCart, Users, type LucideIcon,
+  Boxes, ChartColumn, ClipboardList, Tags, Contact, FileText, HandCoins, LayoutDashboard, PackageCheck, PackageX, Store, Truck, Undo2, Network, Package, Plug, Receipt, ScrollText, ShoppingBasket, ShoppingCart, Users, type LucideIcon,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
-const icons: Record<string, LucideIcon> = { ClipboardList, Contact, FileText, HandCoins, PackageCheck, PackageX, Store, Truck, Undo2, ChartColumn, ShoppingBasket, LayoutDashboard, ShoppingCart, Receipt, Package, Boxes, Users, Network, Plug, ScrollText };
+const icons: Record<string, LucideIcon> = { ClipboardList, Tags, Contact, FileText, HandCoins, PackageCheck, PackageX, Store, Truck, Undo2, ChartColumn, ShoppingBasket, LayoutDashboard, ShoppingCart, Receipt, Package, Boxes, Users, Network, Plug, ScrollText };
 
 export interface NavGroup {
   label: string;

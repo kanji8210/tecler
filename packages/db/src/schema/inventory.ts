@@ -17,6 +17,23 @@ export const movementKind = inventory.enum("movement_kind", [
   "supplier_return",
 ]);
 
+/**
+ * Product sections the shop defines itself, such as Fresh produce, Groceries or
+ * Household cleaning. Used to filter and group sales and stock.
+ */
+export const sections = inventory.table(
+  "sections",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    orgId: text("org_id").notNull(),
+    name: text("name").notNull(),
+    sortOrder: integer("sort_order").notNull().default(0),
+    active: boolean("active").notNull().default(true),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("sections_org_name_uq").on(t.orgId, t.name)],
+);
+
 export const products = inventory.table(
   "products",
   {
@@ -35,6 +52,7 @@ export const products = inventory.table(
     unitPrice: numeric("unit_price", { precision: 14, scale: 2 }).notNull(),
     costPrice: numeric("cost_price", { precision: 14, scale: 2 }),
     reorderLevel: numeric("reorder_level", { precision: 14, scale: 3 }),
+    sectionId: uuid("section_id").references(() => sections.id, { onDelete: "set null" }),
     active: boolean("active").notNull().default(true),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),

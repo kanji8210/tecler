@@ -1,6 +1,6 @@
 import { computeSaleTotals, round2 } from "@tecler/core";
 import { linkRequestsToSale } from "./payments";
-import { and, eq, events, invoiceCounters, payments, saleLines, sales, sql, type TenantTx } from "@tecler/db";
+import { and, eq, events, inArray, invoiceCounters, payments, products, saleLines, sales, sql, type TenantTx } from "@tecler/db";
 import { recordMovement } from "@tecler/module-inventory/server";
 import { syncedSale, type SyncedSale } from "./index";
 
@@ -47,12 +47,21 @@ export async function recordSale(tx: TenantTx, orgId: string, deviceId: string, 
 
   if (inserted.length === 0) return { id: sale.id, status: "duplicate", total: totals.total, warnings };
 
+  // Keep each line's section as it was at the time of sale.
+  const productIds = [...new Set(sale.lines.flatMap((l) => (l.productId ? [l.productId] : [])))];
+  const sectionOf = new Map(
+    productIds.length
+      ? (await tx.select({ id: products.id, sectionId: products.sectionId }).from(products).where(inArray(products.id, productIds))).map((p) => [p.id, p.sectionId])
+      : [],
+  );
+
   await tx.insert(saleLines).values(
     sale.lines.map((l, i) => ({
       orgId,
       saleId: sale.id,
       lineNo: i + 1,
       productId: l.productId ?? null,
+      sectionId: (l.productId && sectionOf.get(l.productId)) || null,
       name: l.name,
       itemCode: l.itemCode || null,
       classCode: l.classCode || null,

@@ -15,7 +15,9 @@ Phase 1, the foundation. What works today:
 - **Users and access, Odoo-style.** The owner adds staff with a role (owner, manager, supervisor, cashier, stock clerk, accountant), a department, branches, a till PIN, discount and refund limits, and per-app access rights. Every change goes to an audit log that can't be edited.
 - **Dashboard.** Today's sales against yesterday, 7-day trend, payment mix, recent sales, low-stock alerts, setup checklist and quick actions.
 - **Integrations.** Each shop connects its own M-Pesa (Daraja), Pesapal, card terminal, KRA eTIMS and SMS accounts. Keys are encrypted, and M-Pesa, Pesapal and SMS keys have a live connection test.
-- **Back office.** Products with opening stock and reorder alerts, stock levels and sales.
+- **Back office.** Products with opening stock and reorder alerts, and stock levels.
+- **Sections.** Each shop defines its own product sections (Fresh produce, Groceries, Household cleaning...) and moves products into them in bulk.
+- **Sales reports.** Filter sales by date, branch, cashier, section, product, payment method (including split), sales or refunds, KRA status, or an M-Pesa code. Totals with refunds, discounts and margin, a comparison with the period before, a breakdown by day, hour, cashier, section, product, payment or branch, each sale's lines and payments, and CSV exports. Cashiers see only their own sales for today.
 - **Analytics.** Per-product performance (sales speed and trend, margin, GMROI, sell-through, days of stock left, ABC×XYZ grades, dead stock), 14-day demand forecasts with a likely range, and Odoo-style min/max reorder suggestions with a CSV export. Forecasts rebuild nightly. See [docs/analytics.md](docs/analytics.md).
 - **Buying.** Supplier register, purchase orders (LPO), goods received notes and returns to suppliers that wait for the supplier's credit.
 - **Spoilage and breakages.** Write-offs with a reason and a loss summary, and breakages charged to staff with their explanation on record.

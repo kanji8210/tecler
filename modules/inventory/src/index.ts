@@ -23,10 +23,12 @@ export const inventoryModule = defineModule({
     "inventory.write_off": "user",
     "inventory.charge_staff": "manager",
     "inventory.view_cost": "manager",
+    "inventory.sections": "admin",
     "inventory.settings": "admin",
   },
   nav: [
     { label: "Products", href: "/app/products", icon: "Package", minLevel: "read" },
+    { label: "Sections", href: "/app/products/sections", icon: "Tags", minLevel: "admin" },
     { label: "Stock", href: "/app/stock", icon: "Boxes", minLevel: "read" },
     { label: "Spoilage & adjustments", href: "/app/stock/adjustments", icon: "PackageX", minLevel: "user" },
     { label: "Staff charges", href: "/app/stock/charges", icon: "HandCoins", minLevel: "manager" },
@@ -45,8 +47,21 @@ export const productInput = z.object({
   unitPrice: z.coerce.number().nonnegative(),
   costPrice: z.coerce.number().nonnegative().optional().nullable(),
   reorderLevel: z.coerce.number().nonnegative().optional().nullable(),
+  sectionId: z.string().uuid().optional().nullable(),
 });
 export type ProductInput = z.infer<typeof productInput>;
+
+export const sectionName = z.string().trim().min(1, "Enter a section name").max(60, "Keep the name under 60 characters");
+
+/** Offered to a new shop as a starting point; the shop keeps, renames or archives them. */
+export const STARTER_SECTIONS = [
+  "Fresh produce",
+  "Groceries",
+  "Drinks",
+  "Dairy & bakery",
+  "Household cleaning",
+  "Personal care",
+] as const;
 
 export const ADJUSTMENT_REASONS = {
   spoilage: { label: "Spoilage (gone bad)", sign: -1 },

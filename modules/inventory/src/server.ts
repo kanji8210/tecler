@@ -1,14 +1,15 @@
 import { round2 } from "@tecler/core";
 import {
-  allocateDocNo, and, desc, eq, events, inArray, products, sql, staffCharges, stockAdjustmentLines, stockAdjustments, stockMovements, user, type TenantTx,
+  allocateDocNo, and, asc, desc, eq, events, inArray, products, sections, sql, staffCharges, stockAdjustmentLines, stockAdjustments, stockMovements, user, type TenantTx,
 } from "@tecler/db";
-import { ADJUSTMENT_REASONS, adjustmentInput, productInput, type AdjustmentInput, type ChargeStatus, type ProductInput } from "./index";
+import { ADJUSTMENT_REASONS, STARTER_SECTIONS, adjustmentInput, productInput, sectionName, type AdjustmentInput, type ChargeStatus, type ProductInput } from "./index";
 
 
 export type MovementKind = (typeof stockMovements.$inferInsert)["kind"];
 
 export async function createProduct(tx: TenantTx, orgId: string, input: ProductInput) {
   const p = productInput.parse(input);
+  if (p.sectionId) await ensureSection(tx, p.sectionId);
   const [row] = await tx
     .insert(products)
     .values({
@@ -22,9 +23,91 @@ export async function createProduct(tx: TenantTx, orgId: string, input: ProductI
       unitPrice: p.unitPrice.toFixed(2),
       costPrice: p.costPrice == null ? null : p.costPrice.toFixed(2),
       reorderLevel: p.reorderLevel == null ? null : String(p.reorderLevel),
+      sectionId: p.sectionId ?? null,
     })
     .returning();
   return row!;
+}
+
+/* ---------- Sections ---------- */
+
+/**
+ * Foreign keys are checked without row-level security, so confirm the section is
+ * visible to this shop before pointing anything at it.
+ */
+async function ensureSection(tx: TenantTx, id: string) {
+  const [row] = await tx.select({ id: sections.id }).from(sections).where(eq(sections.id, id)).limit(1);
+  if (!row) throw new Error("That section doesn't exist.");
+}
+
+export interface SectionRow { id: string; name: string; active: boolean; sortOrder: number; products: number }
+
+/** The shop's sections, active first, with how many active products are in each. */
+export async function listSections(tx: TenantTx, opts: { includeArchived?: boolean } = {}): Promise<SectionRow[]> {
+  const rows = await tx
+    .select({
+      id: sections.id,
+      name: sections.name,
+      active: sections.active,
+      sortOrder: sections.sortOrder,
+      products: sql<number>`(select count(*)::int from inventory.products p where p.section_id = "inventory"."sections"."id" and p.active)`,
+    })
+    .from(sections)
+    .where(opts.includeArchived ? undefined : eq(sections.active, true))
+    .orderBy(desc(sections.active), asc(sections.sortOrder), asc(sections.name));
+  return rows.map((r) => ({ ...r, products: Number(r.products) }));
+}
+
+const duplicateName = (e: unknown) => e instanceof Error && /sections_org_name_uq/.test(`${e.message} ${String((e as { cause?: unknown }).cause ?? "")}`);
+
+export async function createSection(tx: TenantTx, orgId: string, name: unknown) {
+  const n = sectionName.parse(name);
+  const [last] = await tx.select({ max: sql<number>`coalesce(max(${sections.sortOrder}), 0)::int` }).from(sections);
+  try {
+    const [row] = await tx.insert(sections).values({ orgId, name: n, sortOrder: Number(last?.max ?? 0) + 1 }).returning();
+    return row!;
+  } catch (e) {
+    if (duplicateName(e)) throw new Error("A section with that name already exists.");
+    throw e;
+  }
+}
+
+export async function renameSection(tx: TenantTx, id: string, name: unknown) {
+  const n = sectionName.parse(name);
+  try {
+    await tx.update(sections).set({ name: n }).where(eq(sections.id, id));
+  } catch (e) {
+    if (duplicateName(e)) throw new Error("A section with that name already exists.");
+    throw e;
+  }
+}
+
+/** Archive hides a section from pickers; its products and past sales keep it. */
+export async function setSectionActive(tx: TenantTx, id: string, active: boolean) {
+  await tx.update(sections).set({ active }).where(eq(sections.id, id));
+}
+
+/** Add the starter sections the shop doesn't have yet. Returns how many were added. */
+export async function addStarterSections(tx: TenantTx, orgId: string): Promise<number> {
+  const have = new Set((await tx.select({ name: sections.name }).from(sections)).map((r) => r.name.toLowerCase()));
+  const missing = STARTER_SECTIONS.filter((n) => !have.has(n.toLowerCase()));
+  if (!missing.length) return 0;
+  const [last] = await tx.select({ max: sql<number>`coalesce(max(${sections.sortOrder}), 0)::int` }).from(sections);
+  const start = Number(last?.max ?? 0);
+  await tx.insert(sections).values(missing.map((name, i) => ({ orgId, name, sortOrder: start + i + 1 })));
+  return missing.length;
+}
+
+/** Put several products in one section at once, or take them out of any section (null). */
+export async function assignSection(tx: TenantTx, productIds: string[], sectionId: string | null): Promise<number> {
+  if (!productIds.length) return 0;
+  if (sectionId) await ensureSection(tx, sectionId);
+  const r = await tx
+    .update(products)
+    .set({ sectionId, updatedAt: new Date() })
+    .where(inArray(products.id, productIds))
+    .returning({ id: products.id });
+  return r.length;
 }
 
 export async function listProducts(tx: TenantTx, search?: string) {

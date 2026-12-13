@@ -1,0 +1,80 @@
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { getDb, withTenant } from "@tecler/db";
+import { methodLabel, saleDetail } from "@tecler/module-pos/reports";
+import { Card } from "@/components/ui/card";
+import { salesAccess } from "@/lib/sales";
+import { requirePermission } from "@/lib/session";
+import { cn, kes } from "@/lib/utils";
+
+export const dynamic = "force-dynamic";
+
+export default async function Sale({ params }: { params: Promise<{ id: string }> }) {
+  const shop = await requirePermission("pos.reports");
+  const { id } = await params;
+  const access = salesAccess(shop);
+  const sale = await withTenant(getDb(), shop.orgId, (tx) => saleDetail(tx, id, shop.branches.map((b) => b.id)));
+  // Sellers only open their own sales.
+  if (!sale || (access.ownOnly && sale.cashierId !== shop.userId)) notFound();
+  const refund = sale.status === "credit_note";
+
+  return (
+    <div className="mx-auto flex max-w-4xl flex-col gap-6">
+      <Link href="/app/sales" className="text-sm text-teal underline">Back to sales</Link>
+      <header className="flex flex-wrap items-end justify-between gap-3">
+        <div className="flex flex-col gap-1">
+          <h1 className="font-display text-3xl font-bold">{refund ? "Refund" : "Sale"} {kes(sale.total)}</h1>
+          <p className="text-sm text-muted">
+            {sale.soldAt.toLocaleString("en-KE", { timeZone: "Africa/Nairobi", dateStyle: "medium", timeStyle: "short" })} · {sale.branch} · {sale.cashier ?? "Unknown cashier"}
+          </p>
+        </div>
+        <div className="flex gap-3 text-sm">
+          <a className="text-teal underline" target="_blank" href={`/print/sale/${sale.id}?as=receipt`}>Receipt</a>
+          <a className="text-teal underline" target="_blank" href={`/print/sale/${sale.id}?as=invoice`}>{refund ? "Credit note" : "Invoice"}</a>
+          {!refund && <a className="text-teal underline" target="_blank" href={`/print/sale/${sale.id}?as=delivery`}>Delivery note</a>}
+        </div>
+      </header>
+
+      <Card className="grid gap-3 text-sm sm:grid-cols-3">
+        <div><p className="text-muted">Buyer</p><p className="font-medium">{sale.buyerName ?? "Walk-in"}{sale.buyerPin ? ` · ${sale.buyerPin}` : ""}</p></div>
+        <div><p className="text-muted">KRA eTIMS</p><p className="font-medium">{sale.etimsStatus}{sale.etimsInvoiceNo ? ` · invoice #${sale.etimsInvoiceNo}` : ""}</p></div>
+        <div><p className="text-muted">VAT</p><p className="font-medium">{kes(sale.totalTax)}</p></div>
+        {sale.originalSaleId && (
+          <div className="sm:col-span-3"><p className="text-muted">Refund of</p><Link href={`/app/sales/${sale.originalSaleId}`} className="font-medium text-teal underline">the original sale</Link></div>
+        )}
+      </Card>
+
+      <Card className="overflow-x-auto p-0">
+        <table className="w-full min-w-[560px] text-left text-sm">
+          <thead className="border-b border-line text-muted">
+            <tr><th className="p-3">Item</th><th className="p-3">Section</th><th className="p-3 text-right">Qty</th><th className="p-3 text-right">Price</th><th className="p-3 text-right">Discount</th><th className="p-3 text-right">Total</th></tr>
+          </thead>
+          <tbody>
+            {sale.lines.map((l, i) => (
+              <tr key={i} className="border-b border-line last:border-0">
+                <td className="p-3 font-medium">{l.name}</td>
+                <td className="p-3">{l.section ?? <span className="text-muted">—</span>}</td>
+                <td className="p-3 text-right">{l.quantity}</td>
+                <td className="p-3 text-right">{kes(l.unitPrice)}</td>
+                <td className="p-3 text-right">{l.discount ? kes(l.discount) : "—"}</td>
+                <td className="p-3 text-right font-medium">{kes(l.total)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </Card>
+
+      <Card className="p-0">
+        <h2 className="border-b border-line p-3 font-display font-semibold">Payments</h2>
+        <ul>
+          {sale.payments.map((p, i) => (
+            <li key={i} className="flex items-center justify-between border-b border-line p-3 text-sm last:border-0">
+              <span>{methodLabel(p.method)}{p.providerRef ? <span className="text-muted"> · {p.providerRef}</span> : null}</span>
+              <span className={cn("font-medium", p.status !== "succeeded" && "text-red-700")}>{kes(p.amount)}{p.status !== "succeeded" ? ` (${p.status})` : ""}</span>
+            </li>
+          ))}
+        </ul>
+      </Card>
+    </div>
+  );
+}

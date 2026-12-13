@@ -92,6 +92,20 @@
       "when": 1797160899970,
       "tag": "0012_shop_management_rls",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1797177856836,
+      "tag": "0013_sales_sections",
+      "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1797177857378,
+      "tag": "0014_sales_sections_rls",
+      "breakpoints": true
     }
   ]
 }
