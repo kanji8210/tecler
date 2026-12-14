@@ -22,7 +22,6 @@ beforeAll(async () => {
   await db.execute(sql`insert into "organization"(id, name, slug) values ('org_a','Mama Njeri Duka','mama-njeri'), ('org_b','Other Shop','other')`);
   // The app connects as an ordinary role so row-level security applies.
   await client.exec(`
-    create role tecler_app;
     grant usage on schema core, inventory, pos to tecler_app;
     grant select, insert, update, delete on all tables in schema core, inventory, pos to tecler_app;
     grant usage on all sequences in schema core, inventory, pos to tecler_app;
@@ -84,5 +83,19 @@ describe("row-level security", () => {
   it("shows nothing when no shop is set", async () => {
     const seen = await db.select().from(sales);
     expect(seen).toHaveLength(0);
+  });
+
+  it("still isolates shops when connected as an owner that bypasses row-level security", async () => {
+    // Like Neon's owner role on Vercel: withTenant switches to tecler_app for the transaction.
+    await client.exec("reset role");
+    try {
+      expect(await db.select().from(sales)).toHaveLength(1);
+      expect(await withTenant(db, "org_b", (tx) => tx.select().from(sales))).toHaveLength(0);
+      expect(await withTenant(db, "org_a", (tx) => tx.select().from(sales))).toHaveLength(1);
+      const [who] = (await db.execute(sql`select current_user as u`)).rows as { u: string }[];
+      expect(who?.u).toBe("postgres");
+    } finally {
+      await client.exec("set role tecler_app");
+    }
   });
 });

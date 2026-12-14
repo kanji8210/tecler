@@ -22,7 +22,6 @@ beforeAll(async () => {
       ('u_owner','Wanjiru','w@a.ke',true,now(),now()), ('u_cash','Otieno','o@a.ke',true,now(),now()), ('u_b','Other','x@b.ke',true,now(),now());
     insert into "member"(id, organization_id, user_id, role, created_at) values
       ('m1','org_a','u_owner','owner',now()), ('m2','org_a','u_cash','cashier',now()), ('m3','org_b','u_b','owner',now());
-    create role tecler_app;
     grant usage on schema core, inventory, pos to tecler_app;
     grant select, insert, update, delete on all tables in schema core, inventory, pos to tecler_app;
     grant select, update on "user", "member" to tecler_app;
