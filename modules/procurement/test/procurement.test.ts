@@ -27,7 +27,6 @@ beforeAll(async () => {
   await db.execute(sql`insert into "organization"(id, name, slug) values ('org_a','Mama Njeri Duka','mama-njeri'), ('org_b','Other Shop','other')`);
   await db.execute(sql`insert into "user"(id, name, email, email_verified, created_at, updated_at) values ('u_clerk','Wanjiku','w@example.com', true, now(), now())`);
   await client.exec(`
-    create role tecler_app;
     grant usage on schema core, inventory, pos to tecler_app;
     grant select, insert, update, delete on all tables in schema public, core, inventory, pos to tecler_app;
     grant usage on all sequences in schema core, inventory, pos to tecler_app;

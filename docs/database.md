@@ -66,4 +66,8 @@ The events worker reads `core.events` for every shop. Give it its own role with 
 
 ## Deploying on Vercel
 
-The web app's `build` script runs migrations first when a database is configured (`DATABASE_URL_UNPOOLED`, else `DATABASE_URL`), then builds. Without a database it skips them, so previews still build. Neon's default role is not a superuser, so row-level security applies to it.
+The web app's `build` script runs migrations first when a database is configured (`DATABASE_URL_UNPOOLED`, else `DATABASE_URL`), then builds. Without a database it skips them, so previews still build.
+
+Neon's owner role can bypass row-level security, so you don't point the app at it directly for shop data. Migration `0015_app_role` creates a `NOLOGIN` `tecler_app` role and lets the owner switch to it, and `withTenant()` switches every shop transaction to `tecler_app`. One connection string from Vercel is enough. See [deploy-vercel.md](deploy-vercel.md) for the full steps.
+
+The same applies to any connection whose role isn't `tecler_app` but is allowed to `SET ROLE tecler_app`. When the app already connects as `tecler_app` (the local setup above), nothing changes.
