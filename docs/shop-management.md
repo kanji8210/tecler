@@ -10,11 +10,14 @@ A Kenyan duka or mini-mart needs to buy, receive, store, sell, account for losse
 | **Buying** | Purchase orders (LPO) numbered `PO-00001`, marked sent or cancelled, received in one or more deliveries. |
 | **Goods received** | GRN `GRN-00001` with supplier invoice and delivery note numbers, batch and expiry per line, against an order or without one. Updates cost prices by default. |
 | **Returns to supplier** | `RTS-00001`, by reason (damaged, expired, wrong item, quality, slow moving). Stock leaves at once; the return stays "awaiting credit" until it is closed as credited (with the supplier's credit note number) or replaced. Supplier list shows the money waiting on credits. Can't return more than is in stock. |
+| **Supplier bills** | Enter each supplier invoice as `BILL-00001` and tick the deliveries (GRNs) it charges for. The due date comes from the supplier's payment terms. The screen flags an invoice that doesn't match its deliveries, the same supplier invoice can't be entered twice, and a delivery can't be on two bills. A bill with no payment can be voided. |
+| **Supplier payments** | `PAY-00001` by M-Pesa, bank, cheque or cash, with the code or reference. A payment settles the oldest bills first, or a chosen bill; anything left is held on account and can be applied to the next bill. A voided payment makes its bills owed again. Prints as a payment voucher. |
+| **Owed to suppliers** | Balance per supplier split into not yet due, 1–30, 31–60, 61–90 and over 90 days late, less credited returns and money on account, plus deliveries with no invoice entered yet. Each supplier has a printable statement of account with a running balance. |
 | **Spoilage and breakages** | Write-offs `ADJ-00001` for spoilage, breakage, expiry, damage, theft, own use; managers can also add found stock or correct counts. Valued at cost, with a 30-day loss summary by reason. |
 | **Charging breakages to staff** | A manager can charge a loss to a staff member at cost, selling price or a set amount. The charge stays open while the person's explanation is recorded, then is marked deducted, paid or waived. Every step is in the audit log. |
 | **Documents** | Printable (and "Save as PDF") documents with the shop letterhead: Local Purchase Order, Goods Received Note, Goods Return / Debit Note, Stock Write-off Note, Staff Charge Note, and for every sale a thermal 80mm receipt, A4 (tax) invoice, credit note and delivery note. Numbers are gapless per shop and type. |
 
-Access rights: stock clerks and supervisors can receive goods, return to suppliers and record write-offs; only managers can add stock back, raise orders, register suppliers, close supplier credits and charge staff. Cashiers can register customers.
+Access rights: stock clerks and supervisors can receive goods, return to suppliers and record write-offs; only managers can add stock back, raise orders, register suppliers, close supplier credits, enter supplier bills and payments, and charge staff. Anyone with procurement access, accountants included, can see bills, payments, balances and statements. Cashiers can register customers.
 
 ### A note on charging staff
 
@@ -39,8 +42,8 @@ Kenya's Employment Act (section 19) only allows a wage deduction for loss or dam
 - **Receipt printing from the till** (Bluetooth, USB, network ESC/POS) and camera barcode scanning.
 
 ### 3. Paying suppliers
-- Supplier invoices matched to GRNs, supplier payments (M-Pesa B2B, bank, cash), balances owed, ageing and supplier statements.
-- Landed cost (transport) spread over the delivery.
+- Done: supplier bills matched to GRNs, payments, balances owed, ageing and statements (see above).
+- Still to do: pay straight from the app by M-Pesa B2B or bank, apply a credit note to a chosen bill, and landed cost (transport) spread over the delivery.
 
 ### 4. Money and reports
 - Expenses and petty cash, a cash book, M-Pesa and bank reconciliation.

@@ -10,13 +10,14 @@ export const metadata: Metadata = { title: "Document" };
 
 const UUID = /^[0-9a-f-]{36}$/i;
 
-export default async function PrintDocument({ params, searchParams }: { params: Promise<{ kind: string; id: string }>; searchParams: Promise<{ as?: string }> }) {
+export default async function PrintDocument({ params, searchParams }: { params: Promise<{ kind: string; id: string }>; searchParams: Promise<{ as?: string; from?: string; to?: string }> }) {
   const { kind, id } = await params;
-  const { as } = await searchParams;
+  const { as, from, to } = await searchParams;
+  const iso = (v?: string) => (v && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : undefined);
   if (!DOC_KINDS.includes(kind as DocKind) || !UUID.test(id)) notFound();
   const shop = await requireShop();
   if (!can(shop, DOC_PERMISSION[kind as DocKind])) redirect("/app?denied=1");
-  const found = await withTenant(getDb(), shop.orgId, (tx) => loadDocument(tx, shop.orgId, kind as DocKind, id, as));
+  const found = await withTenant(getDb(), shop.orgId, (tx) => loadDocument(tx, shop.orgId, kind as DocKind, id, as, { from: iso(from), to: iso(to) }));
   if (!found) notFound();
   const { doc, head } = found;
   const narrow = doc.format === "receipt";

@@ -4,7 +4,8 @@ import {
   saleLines, sales, staffCharges, stockAdjustmentLines, stockAdjustments, supplierReturnLines, supplierReturns, suppliers, user, type TenantTx,
 } from "@tecler/db";
 import { ADJUSTMENT_REASONS } from "@tecler/module-inventory";
-import { RETURN_REASONS } from "@tecler/module-procurement";
+import { PAYMENT_METHODS, RETURN_REASONS } from "@tecler/module-procurement";
+import { getSupplierPayment, supplierStatement } from "@tecler/module-procurement/server";
 import { fmtDate, fmtDateTime } from "./options";
 import { CHARGE_STATUS, PO_STATUS, RETURN_STATUS } from "./labels";
 import { kes } from "./utils";
@@ -38,7 +39,7 @@ export interface Letterhead {
   branch?: string;
 }
 
-export const DOC_KINDS = ["purchase-order", "goods-receipt", "supplier-return", "stock-adjustment", "staff-charge", "sale"] as const;
+export const DOC_KINDS = ["purchase-order", "goods-receipt", "supplier-return", "supplier-payment", "supplier-statement", "stock-adjustment", "staff-charge", "sale"] as const;
 export type DocKind = (typeof DOC_KINDS)[number];
 
 /** Permission needed to open each kind of document. */
@@ -46,6 +47,8 @@ export const DOC_PERMISSION: Record<DocKind, string> = {
   "purchase-order": "procurement.view",
   "goods-receipt": "procurement.view",
   "supplier-return": "procurement.view",
+  "supplier-payment": "procurement.payables",
+  "supplier-statement": "procurement.payables",
   "stock-adjustment": "inventory.write_off",
   "staff-charge": "inventory.charge_staff",
   sale: "pos.reports",
@@ -84,8 +87,77 @@ async function personName(tx: TenantTx, id: string | null) {
 }
 
 /** Load a document by kind and id, or null if this shop has no such document. */
-export async function loadDocument(tx: TenantTx, orgId: string, kind: DocKind, id: string, as?: string): Promise<{ doc: DocModel; head: Letterhead } | null> {
+export async function loadDocument(
+  tx: TenantTx,
+  orgId: string,
+  kind: DocKind,
+  id: string,
+  as?: string,
+  range: { from?: string; to?: string } = {},
+): Promise<{ doc: DocModel; head: Letterhead } | null> {
   switch (kind) {
+    case "supplier-payment": {
+      const found = await getSupplierPayment(tx, id);
+      if (!found) return null;
+      const { payment: p, bills } = found;
+      const allocated = bills.reduce((s, b) => s + n(b.amount), 0);
+      const onAccount = n(p.amount) - allocated;
+      return {
+        head: await letterhead(tx, orgId),
+        doc: {
+          title: p.status === "void" ? "Payment Voucher (VOID)" : "Payment Voucher",
+          number: p.number,
+          date: fmtDate(p.paidOn),
+          format: "a4",
+          party: await supplierParty(tx, p.supplierId, "Paid to"),
+          meta: [["Paid by", PAYMENT_METHODS[p.method as keyof typeof PAYMENT_METHODS] ?? p.method], ["Reference", p.reference ?? "—"]],
+          columns: [{ key: "bill", label: "Our bill" }, { key: "inv", label: "Your invoice" }, { key: "date", label: "Invoice date" }, { key: "total", label: "Invoice total", align: "right" }, { key: "amount", label: "Paid now", align: "right" }],
+          rows: bills.map((b) => ({ bill: b.number, inv: b.supplierInvoiceNo, date: fmtDate(b.invoiceDate), total: money(b.total), amount: money(b.amount) })),
+          totals: [...(onAccount > 0.005 ? ([["Held on account", kes(onAccount)]] as [string, string][]) : []), ["Amount paid", money(p.amount)]],
+          notes: p.note,
+          signatures: ["Prepared by", "Approved by", "Received by (supplier)"],
+        },
+      };
+    }
+    case "supplier-statement": {
+      const st = await supplierStatement(tx, id, range).catch(() => null);
+      if (!st) return null;
+      const label = { bill: "Invoice", payment: "Payment", credit: "Credit note" } as const;
+      const a = st.ageing;
+      return {
+        head: await letterhead(tx, orgId),
+        doc: {
+          title: "Statement of Account",
+          number: st.supplier.name,
+          date: `${fmtDate(st.from)} to ${fmtDate(st.to)}`,
+          format: "a4",
+          party: await supplierParty(tx, st.supplier.id, "Supplier"),
+          meta: [["Payment terms", st.supplier.paymentTermsDays ? `${st.supplier.paymentTermsDays} days` : "Cash on delivery"], ["Opening balance", kes(st.opening)]],
+          columns: [{ key: "date", label: "Date" }, { key: "doc", label: "Document" }, { key: "detail", label: "Details" }, { key: "charge", label: "Invoiced", align: "right" }, { key: "paid", label: "Paid / credited", align: "right" }, { key: "balance", label: "Balance", align: "right" }],
+          rows: st.entries.map((e) => ({
+            date: fmtDate(e.date),
+            doc: `${label[e.kind]} ${e.number}`,
+            detail: e.kind === "payment" ? e.detail.replace(/^(\w+)/, (m) => PAYMENT_METHODS[m as keyof typeof PAYMENT_METHODS] ?? m) : e.detail,
+            charge: e.amount > 0 ? kes(e.amount) : "",
+            paid: e.amount < 0 ? kes(-e.amount) : "",
+            balance: kes(e.balance),
+          })),
+          totals: [
+            ...(a
+              ? ([
+                  ["Not yet due", kes(a.notDue)],
+                  ["1–30 days overdue", kes(a.days1to30)],
+                  ["31–60 days overdue", kes(a.days31to60)],
+                  ["Over 60 days overdue", kes(a.days61to90 + a.over90)],
+                ] as [string, string][])
+              : []),
+            ["Balance we owe", kes(st.closing)],
+          ],
+          notes: "A negative balance means we have paid in advance or hold a credit from you. Please tell us of any difference within 14 days.",
+          signatures: [],
+        },
+      };
+    }
     case "purchase-order": {
       const [po] = await tx.select().from(purchaseOrders).where(eq(purchaseOrders.id, id)).limit(1);
       if (!po) return null;
