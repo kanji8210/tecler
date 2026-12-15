@@ -13,11 +13,14 @@ A Kenyan duka or mini-mart needs to buy, receive, store, sell, account for losse
 | **Supplier bills** | Enter each supplier invoice as `BILL-00001` and tick the deliveries (GRNs) it charges for. The due date comes from the supplier's payment terms. The screen flags an invoice that doesn't match its deliveries, the same supplier invoice can't be entered twice, and a delivery can't be on two bills. A bill with no payment can be voided. |
 | **Supplier payments** | `PAY-00001` by M-Pesa, bank, cheque or cash, with the code or reference. A payment settles the oldest bills first, or a chosen bill; anything left is held on account and can be applied to the next bill. A voided payment makes its bills owed again. Prints as a payment voucher. |
 | **Owed to suppliers** | Balance per supplier split into not yet due, 1–30, 31–60, 61–90 and over 90 days late, less credited returns and money on account, plus deliveries with no invoice entered yet. Each supplier has a printable statement of account with a running balance. |
+| **Invoices on credit** | Invoice a registered customer from the back office. It is recorded as a sale (stock goes down, it is signed with KRA eTIMS like any sale) with the total on the customer's account, due after the customer's payment terms (30 days unless set). The customer's credit limit is checked against what they already owe. Printed tax invoices show the due date and the amount still due. |
+| **Customer payments** | Receipts `RCT-00001` by M-Pesa, cash, bank, cheque or card. A payment settles the oldest invoices first, or a chosen invoice; anything extra stays on account for the next invoice. Payments can be voided. Prints as a payment receipt. |
+| **Owed by customers** | Balance per customer split into not yet due, 1–30, 31–60, 61–90 and over 90 days late, with money paid ahead and credit limits, and a printable customer statement with a running balance. |
 | **Spoilage and breakages** | Write-offs `ADJ-00001` for spoilage, breakage, expiry, damage, theft, own use; managers can also add found stock or correct counts. Valued at cost, with a 30-day loss summary by reason. |
 | **Charging breakages to staff** | A manager can charge a loss to a staff member at cost, selling price or a set amount. The charge stays open while the person's explanation is recorded, then is marked deducted, paid or waived. Every step is in the audit log. |
 | **Documents** | Printable (and "Save as PDF") documents with the shop letterhead: Local Purchase Order, Goods Received Note, Goods Return / Debit Note, Stock Write-off Note, Staff Charge Note, and for every sale a thermal 80mm receipt, A4 (tax) invoice, credit note and delivery note. Numbers are gapless per shop and type. |
 
-Access rights: stock clerks and supervisors can receive goods, return to suppliers and record write-offs; only managers can add stock back, raise orders, register suppliers, close supplier credits, enter supplier bills and payments, and charge staff. Anyone with procurement access, accountants included, can see bills, payments, balances and statements. Cashiers can register customers.
+Access rights: stock clerks and supervisors can receive goods, return to suppliers and record write-offs; only managers can add stock back, raise orders, register suppliers, close supplier credits, enter supplier bills and payments, and charge staff. Anyone with procurement access, accountants included, can see bills, payments, balances and statements. Only managers can invoice on credit and record customer payments; anyone with CRM access can see invoices, balances and customer statements. Cashiers can register customers.
 
 ### A note on charging staff
 
@@ -36,7 +39,7 @@ Kenya's Employment Act (section 19) only allows a wage deduction for loss or dam
 ### 2. Selling
 - **Customer returns and refunds** from the back office (the credit note logic exists in sync; it needs a screen and refund limits enforced).
 - **Shifts and cash-up**: opening float, cash drops, Z-report, expected vs counted cash and M-Pesa, shortages charged to the cashier through staff charges.
-- **Credit sales and debtors**: sell on account to registered customers within their credit limit, customer statements, payments received, ageing.
+- **Credit sales at the till**: invoices on credit, payments received, ageing and statements are done in the back office; the till still needs a customer picker so a "credit" payment lands on the customer's account. Returns against an invoice also need to come off the customer's balance.
 - **Quotations and pro-forma invoices** that turn into a sale.
 - **Price lists and promotions**: wholesale prices, quantity breaks, happy hour, loyalty points.
 - **Receipt printing from the till** (Bluetooth, USB, network ESC/POS) and camera barcode scanning.

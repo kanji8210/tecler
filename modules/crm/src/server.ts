@@ -16,3 +16,4 @@ export async function listCustomers(tx: TenantTx, search?: string) {
     : eq(customers.active, true);
   return tx.select().from(customers).where(where).orderBy(desc(customers.createdAt)).limit(300);
 }
+export * from "./accounts";

@@ -120,6 +120,20 @@
       "when": 1797343799824,
       "tag": "0016_supplier_bills_payments_rls",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1797344280239,
+      "tag": "0017_customer_invoices",
+      "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1797344281180,
+      "tag": "0018_customer_invoices_rls",
+      "breakpoints": true
     }
   ]
 }
