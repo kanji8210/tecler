@@ -30,6 +30,7 @@ export const posModule = defineModule({
   nav: [
     { label: "Till", href: "/till", icon: "ShoppingCart", minLevel: "user" },
     { label: "Sales", href: "/app/sales", icon: "Receipt", minLevel: "read" },
+    { label: "Shifts", href: "/app/sales/shifts", icon: "Clock", minLevel: "manager" },
   ],
   publishes: ["sale.completed", "sale.credit_note"],
 });
