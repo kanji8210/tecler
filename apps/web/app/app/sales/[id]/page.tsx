@@ -2,9 +2,12 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getDb, withTenant } from "@tecler/db";
 import { methodLabel, saleDetail } from "@tecler/module-pos/reports";
+import { refundableLines } from "@tecler/module-pos/till";
+import { ActionForm, Field, SelectField } from "@/components/form-kit";
 import { Card } from "@/components/ui/card";
 import { salesAccess } from "@/lib/sales";
-import { requirePermission } from "@/lib/session";
+import { can, requirePermission } from "@/lib/session";
+import { refundAction } from "../actions";
 import { cn, kes } from "@/lib/utils";
 
 export const dynamic = "force-dynamic";
@@ -13,7 +16,10 @@ export default async function Sale({ params }: { params: Promise<{ id: string }>
   const shop = await requirePermission("pos.reports");
   const { id } = await params;
   const access = salesAccess(shop);
-  const sale = await withTenant(getDb(), shop.orgId, (tx) => saleDetail(tx, id, shop.branches.map((b) => b.id)));
+  const { sale, refundable } = await withTenant(getDb(), shop.orgId, async (tx) => {
+    const sale = await saleDetail(tx, id, shop.branches.map((b) => b.id));
+    return { sale, refundable: sale && sale.status === "completed" && can(shop, "pos.refund") ? await refundableLines(tx, sale.id) : [] };
+  });
   // Sellers only open their own sales.
   if (!sale || (access.ownOnly && sale.cashierId !== shop.userId)) notFound();
   const refund = sale.status === "credit_note";
@@ -63,6 +69,24 @@ export default async function Sale({ params }: { params: Promise<{ id: string }>
           </tbody>
         </table>
       </Card>
+
+      {refundable.some((l) => l.left > 0) && (
+        <Card className="flex flex-col gap-4">
+          <div>
+            <h2 className="font-display text-lg font-semibold">Refund items</h2>
+            <p className="text-sm text-muted">Enter how many of each item the customer brought back. They go back into stock and a credit note is recorded against this sale. Your limit is {shop.limits.refundMax >= Number.MAX_SAFE_INTEGER ? "unlimited" : kes(shop.limits.refundMax)}.</p>
+          </div>
+          <ActionForm action={refundAction} submit="Record refund" pendingLabel="Refunding…">
+            <input type="hidden" name="saleId" value={sale.id} />
+            {refundable.map((l) => (
+              <Field key={l.lineNo} label={`${l.name} (${l.left} of ${l.sold} left, ${kes(l.unitPrice)} each)`} name={`qty_${l.lineNo}`} type="number" min={0} max={l.left} step="any" defaultValue="0" disabled={l.left <= 0} className="sm:col-span-2" />
+            ))}
+            <SelectField label="Money goes back by" name="method" options={[{ value: "cash", label: "Cash" }, { value: "mpesa", label: "M-Pesa" }, { value: "card", label: "Card reversal" }]} defaultValue={sale.payments[0]?.method === "mpesa" ? "mpesa" : sale.payments[0]?.method === "card" ? "card" : "cash"} />
+            <Field label="M-Pesa code or card reference" name="reference" placeholder="Needed for M-Pesa and card" />
+            <Field label="Why is it coming back?" name="reason" required minLength={3} className="sm:col-span-2" placeholder="For example: expired, wrong size, damaged" />
+          </ActionForm>
+        </Card>
+      )}
 
       <Card className="p-0">
         <h2 className="border-b border-line p-3 font-display font-semibold">Payments</h2>

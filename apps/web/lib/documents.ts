@@ -8,6 +8,7 @@ import { PAYMENT_METHODS, RETURN_REASONS } from "@tecler/module-procurement";
 import { getSupplierPayment, supplierStatement } from "@tecler/module-procurement/server";
 import { RECEIPT_METHODS } from "@tecler/module-crm";
 import { customerStatement, getCustomerPayment } from "@tecler/module-crm/server";
+import { getShift } from "@tecler/module-pos/till";
 import { fmtDate, fmtDateTime } from "./options";
 import { CHARGE_STATUS, PO_STATUS, RETURN_STATUS } from "./labels";
 import { kes } from "./utils";
@@ -41,7 +42,7 @@ export interface Letterhead {
   branch?: string;
 }
 
-export const DOC_KINDS = ["purchase-order", "goods-receipt", "supplier-return", "supplier-payment", "supplier-statement", "customer-payment", "customer-statement", "stock-adjustment", "staff-charge", "sale"] as const;
+export const DOC_KINDS = ["purchase-order", "goods-receipt", "supplier-return", "supplier-payment", "supplier-statement", "customer-payment", "customer-statement", "stock-adjustment", "staff-charge", "sale", "shift"] as const;
 export type DocKind = (typeof DOC_KINDS)[number];
 
 /** Permission needed to open each kind of document. */
@@ -56,6 +57,7 @@ export const DOC_PERMISSION: Record<DocKind, string> = {
   "stock-adjustment": "inventory.write_off",
   "staff-charge": "inventory.charge_staff",
   sale: "pos.reports",
+  shift: "pos.shift_close",
 };
 
 export async function letterhead(tx: TenantTx, orgId: string, branchId?: string): Promise<Letterhead> {
@@ -338,6 +340,38 @@ export async function loadDocument(
           totals: [["Amount charged", money(c.amount)]],
           notes: `Staff member's explanation: ${c.staffResponse ?? "(not yet recorded)"}\n\nUnder the Employment Act a deduction for loss is only lawful where the loss was caused by the employee's wilful default and they have had a chance to explain. Total deductions may not exceed two-thirds of wages.`,
           signatures: ["Staff member", "Manager"],
+        },
+      };
+    }
+    case "shift": {
+      const z = await getShift(tx, id);
+      if (!z || z.status !== "closed") return null;
+      const head = await letterhead(tx, orgId, z.branchId);
+      const t = z.totals;
+      const v = z.cashVariance ?? 0;
+      const label: Record<string, string> = { cash: "Cash", mpesa: "M-Pesa", card: "Card", credit: "On account" };
+      return {
+        head,
+        doc: {
+          title: "Z-Report",
+          number: z.number,
+          date: fmtDateTime(z.closedAt),
+          format: "receipt",
+          meta: [["Cashier", z.cashierName ?? "—"], ["Opened", fmtDateTime(z.openedAt)], ["Closed", fmtDateTime(z.closedAt)], ["Closed by", z.closedByName ?? "—"]],
+          columns: [{ key: "item", label: "Takings" }, { key: "amount", label: "KES", align: "right" }],
+          rows: [
+            { item: `Sales (${t.salesCount})`, amount: money(t.salesTotal) },
+            { item: `Refunds (${t.refundsCount})`, amount: `−${money(t.refundsTotal)}` },
+            ...Object.keys(label).map((k) => ({ item: label[k]!, amount: money(t.byMethod[k] ?? 0) })),
+          ],
+          totals: [
+            ["Float", money(z.openingFloat)],
+            ["Cash expected", money(z.expectedCash)],
+            ["Cash counted", money(z.countedCash ?? 0)],
+            [v < 0 ? "Short" : v > 0 ? "Over" : "Difference", money(Math.abs(v))],
+          ],
+          notes: z.note,
+          signatures: ["Cashier", "Supervisor"],
         },
       };
     }

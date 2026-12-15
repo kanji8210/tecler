@@ -58,6 +58,45 @@ export interface QueuedSale {
   synced: 0 | 1 | 2;
   demo?: boolean;
   error?: string;
+  /** Who served, for the receipt. */
+  cashier?: string;
+}
+
+/** Printed on till receipts. Cached with the catalogue so receipts print offline. */
+export interface ReceiptHead {
+  name: string;
+  legalName: string | null;
+  kraPin: string | null;
+  vatRegistered: boolean;
+  address: string | null;
+  phone: string | null;
+  email: string | null;
+  receiptFooter: string | null;
+  branch?: string;
+}
+
+/** How this device prints. Kept on the device, since each till has its own printer. */
+export interface PrintSettings {
+  /** Roll width in millimetres: 58mm (small mobile and Bluetooth printers) or 80mm (counter printers). */
+  paper: 58 | 80;
+  /** Open the print dialog straight after each sale. */
+  autoPrint: boolean;
+}
+
+export async function getPrintSettings(): Promise<PrintSettings> {
+  try {
+    return { paper: 80, autoPrint: false, ...JSON.parse((await getMeta("print")) ?? "{}") };
+  } catch {
+    return { paper: 80, autoPrint: false };
+  }
+}
+
+export async function getReceiptHead(): Promise<ReceiptHead | null> {
+  try {
+    return JSON.parse((await getMeta("receipt")) ?? "null");
+  } catch {
+    return null;
+  }
 }
 
 export interface Meta {
@@ -115,13 +154,15 @@ export async function refreshCatalog(): Promise<"ok" | "signed_out" | "offline">
     const res = await fetch("/api/sync/catalog", { cache: "no-store" });
     if (res.status === 401 || res.status === 403 || res.status === 503) return "signed_out";
     if (!res.ok) return "offline";
-    const data = (await res.json()) as { branchId: string; products: CachedProduct[]; cashier: string; shopName?: string; payments?: PaymentOptions };
+    const data = (await res.json()) as { branchId: string; products: CachedProduct[]; cashier: string; shopName?: string; payments?: PaymentOptions; receipt?: ReceiptHead; role?: string };
     await tillDb.transaction("rw", tillDb.products, tillDb.meta, async () => {
       await tillDb.products.clear();
       await tillDb.products.bulkPut(data.products);
       await setMeta("branchId", data.branchId);
       await setMeta("cashier", data.cashier);
+      await setMeta("role", data.role ?? "");
       await setMeta("payments", JSON.stringify(data.payments ?? {}));
+      await setMeta("receipt", JSON.stringify(data.receipt ?? { name: data.shopName ?? "My shop" }));
       await setMeta("mode", "live");
     });
     return "ok";
@@ -141,7 +182,7 @@ export async function flushSales(): Promise<number> {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         deviceId: await deviceId(),
-        sales: pending.map(({ synced: _s, total: _t, demo: _d, error: _e, ...sale }) => sale),
+        sales: pending.map(({ synced: _s, total: _t, demo: _d, error: _e, cashier: _c, ...sale }) => sale),
       }),
     });
     if (!res.ok) return 0;

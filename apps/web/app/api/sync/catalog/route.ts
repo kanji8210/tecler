@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { getDb, withTenant } from "@tecler/db";
 import { listProducts, stockLevels } from "@tecler/module-inventory/server";
 import { paymentOptions } from "@tecler/module-pos/payments";
+import { letterhead } from "@/lib/documents";
 import { can, loadShop } from "@/lib/session";
 
 export const dynamic = "force-dynamic";
@@ -15,7 +16,7 @@ export async function GET() {
   if (!can(shop, "pos.sell")) return NextResponse.json({ error: "forbidden" }, { status: 403 });
   if (!shop.branchId) return NextResponse.json({ error: "no_branch" }, { status: 403 });
 
-  const { products, payments } = await withTenant(getDb(), shop.orgId, async (tx) => {
+  const { products, payments, head } = await withTenant(getDb(), shop.orgId, async (tx) => {
     const rows = await listProducts(tx);
     const levels = await stockLevels(tx, shop.branchId);
     const products = rows.map((p) => ({
@@ -29,16 +30,21 @@ export async function GET() {
       unitPrice: Number(p.unitPrice),
       onHand: levels.get(p.id) ?? 0,
     }));
-    return { products, payments: await paymentOptions(tx) };
+    return { products, payments: await paymentOptions(tx), head: await letterhead(tx, shop.orgId, shop.branchId) };
   });
   return NextResponse.json({
     branchId: shop.branchId,
     products,
     cashier: shop.userName,
+    role: shop.role,
     shopName: shop.shopName,
     /** Which prompt-style payments the till can offer. */
     payments,
     limits: shop.limits,
+    /** Printed at the top and bottom of till receipts, so they print offline too. */
+    receipt: head,
+    /** Managers can refund and see every shift. */
+    canRefund: can(shop, "pos.refund"),
     syncedAt: new Date().toISOString(),
   });
 }

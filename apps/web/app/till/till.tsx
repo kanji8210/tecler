@@ -1,14 +1,24 @@
 "use client";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { Minus, Plus, Trash2, Wallet, Wifi, WifiOff } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { Camera, Clock, LogOut, Minus, Plus, Printer, Settings, Trash2, Wallet, Wifi, WifiOff } from "lucide-react";
 import { computeSaleTotals, type SaleLine } from "@tecler/core";
 import { Button } from "@/components/ui/button";
 import { Input, Label } from "@/components/ui/input";
 import { Wordmark } from "@/components/wordmark";
 import { kes } from "@/lib/utils";
-import { DEMO_PRODUCTS, flushSales, getMeta, getPaymentOptions, refreshCatalog, tillDb, type CachedProduct, type PaymentOptions, type TenderPayment } from "@/lib/till-db";
+import { CameraScanner, cameraScanSupported } from "@/components/camera-scanner";
+import { authClient } from "@/lib/auth-client";
+import {
+  DEMO_PRODUCTS, deviceId, flushSales, getMeta, getPaymentOptions, getPrintSettings, getReceiptHead, refreshCatalog, setMeta, tillDb,
+  type CachedProduct, type PaymentOptions, type PrintSettings, type QueuedSale, type ReceiptHead, type TenderPayment,
+} from "@/lib/till-db";
 import { Checkout } from "./checkout";
+import { PrintArea, Receipt } from "./receipt";
+import { CloseShift, OpenShift, ZReport, ZReportDialog, fetchShift, type Shift } from "./shift";
+
+type PrintJob = { kind: "receipt"; sale: QueuedSale; reprint: boolean } | { kind: "z"; shift: Shift };
 
 interface CartLine {
   product: CachedProduct;
@@ -28,13 +38,72 @@ export function Till() {
   const [checkout, setCheckout] = useState<{ branchId: string; options: PaymentOptions } | null>(null);
   const [message, setMessage] = useState("");
   const scanRef = useRef<HTMLInputElement>(null);
+  const router = useRouter();
+  const [cashier, setCashier] = useState("");
+  const [role, setRole] = useState("");
+  const [head, setHead] = useState<ReceiptHead | null>(null);
+  const [print, setPrint] = useState<PrintSettings>({ paper: 80, autoPrint: false });
+  const [lastSale, setLastSale] = useState<QueuedSale | null>(null);
+  const [job, setJob] = useState<PrintJob | null>(null);
+  const [camera, setCamera] = useState(false);
+  const [canCamera, setCanCamera] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  // undefined: not checked yet; null: no open shift; "skipped": selling without one for now.
+  const [shift, setShift] = useState<Shift | null | undefined | "skipped">(undefined);
+  const [closing, setClosing] = useState(false);
+  const [zShift, setZShift] = useState<Shift | null>(null);
+  const [device, setDevice] = useState("");
+  const printed = useRef(new Set<string>());
+
+  /** Print a sale's receipt; a second print of the same sale is marked as a copy. */
+  function printReceipt(sale: QueuedSale) {
+    const reprint = printed.current.has(sale.id);
+    printed.current.add(sale.id);
+    setJob({ kind: "receipt", sale, reprint });
+  }
 
   const loadLocal = useCallback(async () => {
     const live = (await getMeta("mode")) === "live";
     setMode(live ? "live" : "demo");
     setProducts(live ? await tillDb.products.orderBy("name").toArray() : DEMO_PRODUCTS);
     setPending(await tillDb.sales.where("synced").equals(0).count());
+    setCashier(live ? ((await getMeta("cashier")) ?? "") : "");
+    setRole(live ? ((await getMeta("role")) ?? "") : "");
+    setHead(live ? await getReceiptHead() : { name: "Demo shop", legalName: null, kraPin: null, vatRegistered: true, address: null, phone: null, email: null, receiptFooter: "Thank you for shopping with us" });
+    setPrint(await getPrintSettings());
+    const last = await tillDb.sales.orderBy("soldAt").last();
+    setLastSale(last ?? null);
   }, []);
+
+  /** Print whatever is in the print area once it has rendered, then clear it. */
+  useEffect(() => {
+    if (!job) return;
+    const done = () => setJob(null);
+    window.addEventListener("afterprint", done, { once: true });
+    const t = window.setTimeout(() => window.print(), 50);
+    return () => {
+      window.clearTimeout(t);
+      window.removeEventListener("afterprint", done);
+    };
+  }, [job]);
+
+  async function savePrint(next: PrintSettings) {
+    setPrint(next);
+    await setMeta("print", JSON.stringify(next));
+  }
+
+  async function pushNow(): Promise<number> {
+    await flushSales();
+    const left = await tillDb.sales.where("synced").equals(0).filter((s) => !s.demo).count();
+    setPending(left);
+    return left;
+  }
+
+  async function signOut() {
+    await authClient.signOut();
+    await tillDb.meta.put({ key: "mode", value: "demo" });
+    router.push("/sign-in");
+  }
 
   useEffect(() => {
     setOnline(navigator.onLine);
@@ -43,11 +112,19 @@ export function Till() {
     window.addEventListener("online", on);
     window.addEventListener("offline", off);
 
+    setCanCamera(cameraScanSupported());
     (async () => {
+      setDevice(await deviceId());
       await loadLocal();
       const r = await refreshCatalog();
       if (r === "signed_out") await tillDb.meta.put({ key: "mode", value: "demo" });
       await loadLocal();
+      if (r === "ok") {
+        const s = await fetchShift();
+        setShift(s === "unavailable" ? "skipped" : s);
+      } else {
+        setShift("skipped");
+      }
     })();
 
     const timer = setInterval(async () => {
@@ -106,6 +183,13 @@ export function Till() {
     }
   }
 
+  /** A code read by the camera: add the product, or say it isn't known. */
+  function onCameraCode(code: string) {
+    const hit = products.find((p) => p.barcode === code);
+    if (hit) add(hit);
+    else setMessage(`No product with barcode ${code}`);
+  }
+
   async function openCheckout() {
     if (cart.length === 0) return;
     if (buyerPin && !PIN_RE.test(buyerPin)) {
@@ -121,7 +205,7 @@ export function Till() {
     if (!checkout) return;
     const { branchId } = checkout;
     const id = crypto.randomUUID();
-    await tillDb.sales.add({
+    const saved: QueuedSale = {
       id,
       branchId,
       soldAt: new Date().toISOString(),
@@ -139,7 +223,11 @@ export function Till() {
       total: totals.total,
       synced: mode === "demo" ? 1 : 0,
       demo: mode === "demo",
-    });
+      cashier: cashier || undefined,
+    };
+    await tillDb.sales.add(saved);
+    setLastSale(saved);
+    if (print.autoPrint) printReceipt(saved);
     setCart([]);
     setBuyerPin("");
     setCheckout(null);
@@ -153,21 +241,66 @@ export function Till() {
   return (
     <div className="flex min-h-dvh flex-col">
       <header className="flex flex-wrap items-center justify-between gap-3 bg-teal-deep px-4 py-3 text-white">
-        <Link href="/app" aria-label="Back office"><Wordmark size={22} light /></Link>
-        <div className="flex items-center gap-4 text-sm">
+        {role && role !== "cashier" ? <Link href="/app" aria-label="Back office"><Wordmark size={22} light /></Link> : <Wordmark size={22} light />}
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
           {mode === "demo" && <span className="rounded bg-amber px-2 py-0.5 font-semibold text-teal-deep">Demo mode</span>}
+          {cashier && <span>{cashier}</span>}
           <span className="flex items-center gap-1.5">
             {online ? <Wifi size={16} aria-hidden="true" /> : <WifiOff size={16} aria-hidden="true" />}
             {online ? "Online" : "Offline"} · {pending} to sync
           </span>
+          {mode === "live" && shift && shift !== "skipped" && (
+            <button type="button" onClick={() => setClosing(true)} className="flex min-h-9 items-center gap-1.5 rounded-lg bg-white/10 px-3 hover:bg-white/20">
+              <Clock size={16} aria-hidden="true" />End shift {shift.number}
+            </button>
+          )}
+          {mode === "live" && shift === "skipped" && online && (
+            <button type="button" onClick={() => setShift(null)} className="flex min-h-9 items-center gap-1.5 rounded-lg bg-white/10 px-3 hover:bg-white/20">
+              <Clock size={16} aria-hidden="true" />Start shift
+            </button>
+          )}
+          <button type="button" onClick={() => setSettingsOpen((v) => !v)} aria-expanded={settingsOpen} aria-label="Printer settings" className="grid min-h-9 min-w-9 place-items-center rounded-lg hover:bg-white/10">
+            <Settings size={18} aria-hidden="true" />
+          </button>
+          {mode === "live" && (
+            <button type="button" onClick={signOut} className="flex min-h-9 items-center gap-1.5 rounded-lg px-2 hover:bg-white/10">
+              <LogOut size={16} aria-hidden="true" />Sign out
+            </button>
+          )}
+          {mode === "demo" && <Link href="/sign-in" className="underline">Sign in</Link>}
         </div>
       </header>
+
+      {settingsOpen && (
+        <section aria-label="Printer settings" className="flex flex-wrap items-end gap-4 border-b border-line bg-white px-4 py-3 text-sm">
+          <div className="flex flex-col gap-1">
+            <Label htmlFor="paper" className="text-xs">Receipt paper</Label>
+            <select id="paper" value={print.paper} onChange={(e) => savePrint({ ...print, paper: Number(e.target.value) === 58 ? 58 : 80 })} className="min-h-10 rounded-lg border border-line bg-white px-3">
+              <option value={80}>80mm (counter printer)</option>
+              <option value={58}>58mm (small or Bluetooth printer)</option>
+            </select>
+          </div>
+          <label className="flex min-h-10 items-center gap-2">
+            <input type="checkbox" checked={print.autoPrint} onChange={(e) => savePrint({ ...print, autoPrint: e.target.checked })} className="size-4" />
+            Print a receipt after every sale
+          </label>
+          <Button size="sm" variant="outline" onClick={() => setJob({ kind: "receipt", sale: { id: "00000000-0000-4000-8000-000000000000", branchId: "", soldAt: new Date().toISOString(), lines: [{ itemCode: "", classCode: "", name: "Test print", unitPrice: 1, quantity: 1, taxType: "B" }], payments: [{ method: "cash", amount: 1 }], total: 1, synced: 1, cashier }, reprint: false })}>
+            <Printer size={16} aria-hidden="true" />Test print
+          </Button>
+          <p className="basis-full text-xs text-muted">These settings are kept on this device. Choose the receipt printer in the print window the first time; the browser remembers it.</p>
+        </section>
+      )}
 
       <div className="flex flex-1 flex-wrap">
         <section className="flex min-w-0 flex-[999_1_480px] flex-col gap-4 p-4" aria-label="Products">
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="scan">Scan a barcode or search</Label>
-            <Input id="scan" ref={scanRef} autoFocus value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={onScan} placeholder="Scan, or type a product name" />
+            <div className="flex gap-2">
+              <Input id="scan" ref={scanRef} autoFocus value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={onScan} placeholder="Scan, or type a product name" />
+              {canCamera && (
+                <Button variant="outline" onClick={() => setCamera(true)} aria-label="Scan with camera"><Camera size={18} aria-hidden="true" /><span className="hidden sm:inline">Camera</span></Button>
+              )}
+            </div>
           </div>
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4">
             {results.map((p) => (
@@ -212,6 +345,11 @@ export function Till() {
           {message && <p role="status" className="text-sm text-teal">{message}</p>}
 
           <Button size="lg" disabled={cart.length === 0} onClick={openCheckout}><Wallet size={18} aria-hidden="true" />Charge {kes(totals.total)}</Button>
+          {lastSale && (
+            <Button variant="outline" onClick={() => printReceipt(lastSale)}>
+              <Printer size={18} aria-hidden="true" />Print last receipt ({kes(lastSale.total)})
+            </Button>
+          )}
           <p className="text-xs text-muted">Cash, M-Pesa, card or Pesapal. The customer can split one sale across several.</p>
         </aside>
       </div>
@@ -226,6 +364,28 @@ export function Till() {
           onComplete={complete}
           onClose={() => setCheckout(null)}
         />
+      )}
+
+      {camera && <CameraScanner continuous onCode={onCameraCode} onClose={() => { setCamera(false); scanRef.current?.focus(); }} />}
+
+      {mode === "live" && online && shift === null && (
+        <OpenShift deviceId={device} onOpened={(s) => setShift(s)} onSkip={() => setShift("skipped")} />
+      )}
+      {closing && shift && shift !== "skipped" && (
+        <CloseShift
+          shift={shift}
+          pending={pending}
+          flush={pushNow}
+          onClose={() => setClosing(false)}
+          onClosed={(s) => { setClosing(false); setZShift(s); setShift("skipped"); }}
+        />
+      )}
+      {zShift && <ZReportDialog shift={zShift} onPrint={() => setJob({ kind: "z", shift: zShift })} onClose={() => setZShift(null)} />}
+
+      {job && (
+        <PrintArea paper={print.paper}>
+          {job.kind === "receipt" ? <Receipt sale={job.sale} head={head} paper={print.paper} reprint={job.reprint} /> : <ZReport shift={job.shift} head={head} paper={print.paper} />}
+        </PrintArea>
       )}
     </div>
   );
