@@ -27,8 +27,19 @@ In **Settings → Environment Variables**:
 | `ETIMS_BASE_URL` | `https://etims-api-sbx.kra.go.ke/etims-api` until KRA certifies | All |
 | `MPESA_ENV` | `sandbox` | All |
 | `PUBLIC_APP_URL` | only if M-Pesa and Pesapal should call back to a different address than `BETTER_AUTH_URL` | Production |
-| `RESEND_API_KEY` | API key from [resend.com](https://resend.com), for "confirm your email" and "reset your password". Without it the emails only appear in the function logs | Production (and Preview if you want real emails there) |
-| `EMAIL_FROM` | sender, e.g. `TECLER <hello@your-domain>`, on a domain verified in Resend. Without it Resend's test sender is used, which only delivers to your own Resend account's email | Production |
+| `SMTP_USER` | the Gmail address that sends "confirm your email" and "reset your password" | Production (and Preview if you want real emails there) |
+| `SMTP_PASS` | a Google app password for that account (see below), not its normal password | Production (and Preview) |
+| `EMAIL_FROM` | optional sender name and address, e.g. `TECLER <you@gmail.com>`. Defaults to `TECLER <SMTP_USER>` | Production |
+
+Without `SMTP_USER` and `SMTP_PASS` (or a `RESEND_API_KEY`, the other option), account emails only appear in the function logs.
+
+### Sending account emails from Gmail
+
+1. On the Google account, turn on 2-Step Verification (myaccount.google.com, Security).
+2. Open myaccount.google.com/apppasswords, create an app password named "TECLER" and copy the 16 letters.
+3. In Vercel, set `SMTP_USER` to the Gmail address and `SMTP_PASS` to the app password, then redeploy.
+
+Gmail sends up to about 500 emails a day from a normal account and the sender shows as your Gmail address. That's fine for pilots; move to a sending service on a TECLER domain (Resend: set `RESEND_API_KEY` and remove the SMTP settings) before many shops sign up.
 
 Leave `TECLER_PLAN_OVERRIDE` unset in production.
 

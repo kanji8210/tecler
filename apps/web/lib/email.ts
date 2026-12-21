@@ -1,10 +1,15 @@
 import "server-only";
 
+import nodemailer from "nodemailer";
+
 /**
  * Account emails (verify your email, reset your password) from TECLER itself,
- * not from a shop. Sent through Resend's API when RESEND_API_KEY is set.
- * Without it the email is written to the server log instead, so sign-up still
- * works locally and on previews: copy the link from the log.
+ * not from a shop. Sent through, in this order:
+ * - SMTP when SMTP_USER and SMTP_PASS are set (Gmail by default: an app password
+ *   on the Google account, see docs/deploy-vercel.md)
+ * - Resend's API when RESEND_API_KEY is set
+ * - otherwise written to the server log, so sign-up still works locally and on
+ *   previews: copy the link from the log.
  */
 export interface Email {
   to: string;
@@ -31,11 +36,44 @@ ${lines.map((l) => `<p style="margin:0 0 12px;font-size:15px;line-height:1.5;col
   return { text, html };
 }
 
+let smtp: ReturnType<typeof nodemailer.createTransport> | undefined;
+
+function smtpTransport() {
+  const user = process.env.SMTP_USER;
+  const pass = process.env.SMTP_PASS;
+  if (!user || !pass) return undefined;
+  const port = Number(process.env.SMTP_PORT || 465);
+  smtp ??= nodemailer.createTransport({
+    host: process.env.SMTP_HOST || "smtp.gmail.com",
+    port,
+    secure: port === 465,
+    // Google shows app passwords in groups of four ("abcd efgh ijkl mnop"); spaces are fine to paste.
+    auth: { user, pass: pass.replace(/\s+/g, "") },
+  });
+  return smtp;
+}
+
 export async function sendEmail(email: Email): Promise<void> {
   const { text, html } = renderEmail(email);
+  const transport = smtpTransport();
+  if (transport) {
+    try {
+      await transport.sendMail({
+        from: process.env.EMAIL_FROM || `TECLER <${process.env.SMTP_USER}>`,
+        to: email.to,
+        subject: email.subject,
+        text,
+        html,
+      });
+    } catch (e) {
+      // Logged, not thrown: a failed email must not undo the sign-up. The person can ask again.
+      console.error(`[email] SMTP could not send "${email.subject}" to ${email.to}:`, e);
+    }
+    return;
+  }
   const key = process.env.RESEND_API_KEY;
   if (!key) {
-    console.info(`[email] RESEND_API_KEY is not set, so this email was not sent.\nTo: ${email.to}\nSubject: ${email.subject}\n${text}`);
+    console.info(`[email] No SMTP or Resend settings, so this email was not sent.\nTo: ${email.to}\nSubject: ${email.subject}\n${text}`);
     return;
   }
   const res = await fetch("https://api.resend.com/emails", {
