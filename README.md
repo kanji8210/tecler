@@ -11,7 +11,9 @@
 Phase 1, the foundation. What works today:
 
 - **One app for every device.** A Next.js 16 PWA that installs on phones, tablets, laptops and POS terminals.
-- **Offline till** at `/till`. Products are cached on the device, sales are saved locally with a UUID and pushed to the server when the internet is back. Retries are safe. Without a database or sign-in it runs in demo mode.
+- **Offline till** at `/till`. Each device keeps its own database: products, prices and stock come down, sales are saved on the device with a UUID and go up on their own when the internet is back (also from a closed till on Chrome, through Background Sync). Retries are safe. Without a database or sign-in it runs in demo mode. See [docs/offline-sync.md](docs/offline-sync.md).
+- **Device setup and install** at `/till/setup`: sign in, name the till and its branch, download the products, install the app and keep its data on the device. New shops land here after sign-up.
+- **Tills** in Settings: every registered device with its last sync, sales still waiting on it or turned down, and a way to remove a lost one.
 - **Receipts and scanning at the till.** Receipts print on 58mm or 80mm thermal printers straight from the till, offline too, with reprint. USB and Bluetooth scanners work as keyboards; phones read barcodes with the camera in Chrome. See [docs/hardware.md](docs/hardware.md).
 - **Shifts and cash-up.** Cashiers start a shift with a float and end it by counting the cash; the Z-report shows takings by method and any shortage. Managers see every shift and can close one left open.
 - **Refunds** of some or all items of a sale from the back office, within each person's refund limit, with stock put back.
@@ -70,6 +72,7 @@ packages/payments   Payment gateway interface and M-Pesa adapter
 - [Deploying for a pilot shop](docs/deploy.md)
 - [Supported hardware](docs/hardware.md)
 - [Architecture](docs/architecture.md)
+- [Offline tills and sync](docs/offline-sync.md)
 - [Database and security](docs/database.md)
 - [Analytics and forecasting](docs/analytics.md)
 - [Running a whole shop: coverage and gaps](docs/shop-management.md)

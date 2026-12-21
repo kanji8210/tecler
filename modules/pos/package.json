@@ -10,7 +10,8 @@
     "./server": "./src/server.ts",
     "./payments": "./src/payments.ts",
     "./reports": "./src/reports.ts",
-    "./till": "./src/till.ts"
+    "./till": "./src/till.ts",
+    "./devices": "./src/devices.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",

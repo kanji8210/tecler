@@ -1,4 +1,4 @@
-"use client";
+
 import Dexie, { type Table } from "dexie";
 import type { TaxType } from "@tecler/core";
 
@@ -60,6 +60,11 @@ export interface QueuedSale {
   error?: string;
   /** Who served, for the receipt. */
   cashier?: string;
+  /** The shop it was sold in, so a sale is never pushed to another shop after a sign-in change. */
+  orgId?: string;
+  /** Push attempts that reached the server, and when the last one was. */
+  attempts?: number;
+  lastTriedAt?: string;
 }
 
 /** Printed on till receipts. Cached with the catalogue so receipts print offline. */
@@ -147,52 +152,3 @@ export async function deviceId(): Promise<string> {
   return id;
 }
 
-/** Download the shop's catalogue when online. Returns false when signed out (demo mode). */
-export async function refreshCatalog(): Promise<"ok" | "signed_out" | "offline"> {
-  if (!navigator.onLine) return "offline";
-  try {
-    const res = await fetch("/api/sync/catalog", { cache: "no-store" });
-    if (res.status === 401 || res.status === 403 || res.status === 503) return "signed_out";
-    if (!res.ok) return "offline";
-    const data = (await res.json()) as { branchId: string; products: CachedProduct[]; cashier: string; shopName?: string; payments?: PaymentOptions; receipt?: ReceiptHead; role?: string };
-    await tillDb.transaction("rw", tillDb.products, tillDb.meta, async () => {
-      await tillDb.products.clear();
-      await tillDb.products.bulkPut(data.products);
-      await setMeta("branchId", data.branchId);
-      await setMeta("cashier", data.cashier);
-      await setMeta("role", data.role ?? "");
-      await setMeta("payments", JSON.stringify(data.payments ?? {}));
-      await setMeta("receipt", JSON.stringify(data.receipt ?? { name: data.shopName ?? "My shop" }));
-      await setMeta("mode", "live");
-    });
-    return "ok";
-  } catch {
-    return "offline";
-  }
-}
-
-/** Push queued sales. Safe to call often: the server ignores sales it already has. */
-export async function flushSales(): Promise<number> {
-  if (!navigator.onLine) return 0;
-  const pending = (await tillDb.sales.where("synced").equals(0).toArray()).filter((s) => !s.demo);
-  if (pending.length === 0) return 0;
-  try {
-    const res = await fetch("/api/sync/push", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        deviceId: await deviceId(),
-        sales: pending.map(({ synced: _s, total: _t, demo: _d, error: _e, cashier: _c, ...sale }) => sale),
-      }),
-    });
-    if (!res.ok) return 0;
-    const { results } = (await res.json()) as { results: { id: string; status: string; error?: string }[] };
-    for (const r of results) {
-      if (r.status === "created" || r.status === "duplicate") await tillDb.sales.update(r.id, { synced: 1 });
-      else await tillDb.sales.update(r.id, { synced: 2, error: r.error });
-    }
-    return results.length;
-  } catch {
-    return 0;
-  }
-}

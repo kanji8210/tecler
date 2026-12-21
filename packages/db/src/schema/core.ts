@@ -238,3 +238,40 @@ export const customerPaymentAllocations = core.table(
   },
   (t) => [index("cpay_alloc_payment_idx").on(t.paymentId), index("cpay_alloc_sale_idx").on(t.saleId)],
 );
+
+/**
+ * Tills and other devices that sell offline. A device makes its own id the first
+ * time it opens the till; registering it ties it to a shop and branch. Every sync
+ * updates when it was last seen and how many sales it still holds, so the owner
+ * can see a till that has stopped syncing. A revoked device can't push or pull.
+ */
+export const devices = core.table(
+  "devices",
+  {
+    orgId: text("org_id").notNull().references(() => organization.id, { onDelete: "cascade" }),
+    /** UUID made on the device and kept in its local database. */
+    id: text("id").notNull(),
+    name: text("name").notNull(),
+    branchId: uuid("branch_id").notNull().references(() => branches.id),
+    /** "android", "ios", "windows", "mac", "linux" or "other". */
+    platform: text("platform"),
+    /** Running as an installed app rather than a browser tab. */
+    installed: boolean("installed").notNull().default(false),
+    appVersion: text("app_version"),
+    registeredBy: text("registered_by"),
+    registeredAt: timestamp("registered_at", { withTimezone: true }).notNull().defaultNow(),
+    lastSeenAt: timestamp("last_seen_at", { withTimezone: true }),
+    lastSeenBy: text("last_seen_by"),
+    /** Last time the device pushed or pulled successfully. */
+    lastSyncAt: timestamp("last_sync_at", { withTimezone: true }),
+    /** Sales waiting on the device at its last check-in. */
+    pendingSales: integer("pending_sales").notNull().default(0),
+    /** Sales the server turned down that are still on the device. */
+    failedSales: integer("failed_sales").notNull().default(0),
+    /** Oldest sale still waiting on the device, so a stuck till stands out. */
+    oldestPendingAt: timestamp("oldest_pending_at", { withTimezone: true }),
+    revokedAt: timestamp("revoked_at", { withTimezone: true }),
+    revokedBy: text("revoked_by"),
+  },
+  (t) => [primaryKey({ columns: [t.orgId, t.id] }), index("devices_org_seen_idx").on(t.orgId, t.lastSeenAt)],
+);

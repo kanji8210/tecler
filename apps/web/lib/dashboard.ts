@@ -12,7 +12,7 @@ export interface DashboardData {
   lowStock: { name: string; onHand: number; reorderLevel: number }[];
   recent: { id: string; soldAt: Date; total: number; etimsStatus: string; method: string | null }[];
   pendingEtims: number;
-  counts: { products: number; staff: number; branches: number };
+  counts: { products: number; staff: number; branches: number; devices: number };
 }
 
 type Row = Record<string, unknown>;
@@ -59,10 +59,11 @@ export async function loadDashboard(tx: TenantTx, branchIds: string[]): Promise<
       (select p.method from pos.payments p where p.sale_id = s.id order by p.amount desc limit 1) as method
     from pos.sales s where ${inBranches} order by s.sold_at desc limit 6`);
 
-  const [counts] = await rows<{ products: number; staff: number; branches: number }>(tx, sql`
+  const [counts] = await rows<{ products: number; staff: number; branches: number; devices: number }>(tx, sql`
     select (select count(*) from inventory.products)::int as products,
            (select count(*) from core.staff)::int as staff,
-           (select count(*) from core.branches)::int as branches`);
+           (select count(*) from core.branches)::int as branches,
+           (select count(*) from core.devices where revoked_at is null)::int as devices`);
 
   const t = Number(totals?.t_total ?? 0);
   const c = totals?.t_count ?? 0;
@@ -74,6 +75,6 @@ export async function loadDashboard(tx: TenantTx, branchIds: string[]): Promise<
     lowStock: low.map((l) => ({ name: l.name, onHand: Number(l.on_hand), reorderLevel: Number(l.reorder_level) })),
     recent: recent.map((r) => ({ id: r.id, soldAt: new Date(r.sold_at), total: Number(r.total), etimsStatus: r.etims_status, method: r.method })),
     pendingEtims: totals?.pending ?? 0,
-    counts: counts ?? { products: 0, staff: 0, branches: 0 },
+    counts: counts ?? { products: 0, staff: 0, branches: 0, devices: 0 },
   };
 }

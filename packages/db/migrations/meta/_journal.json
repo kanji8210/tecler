@@ -148,6 +148,20 @@
       "when": 1797352865023,
       "tag": "0020_shifts_rls",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1797846202051,
+      "tag": "0021_devices",
+      "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1797846202705,
+      "tag": "0022_devices_rls",
+      "breakpoints": true
     }
   ]
 }

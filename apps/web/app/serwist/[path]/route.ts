@@ -8,6 +8,7 @@ export const { dynamic, dynamicParams, revalidate, generateStaticParams, GET } =
   additionalPrecacheEntries: [
     { url: "/~offline", revision },
     { url: "/till", revision },
+    { url: "/till/setup", revision },
   ],
   swSrc: "app/sw.ts",
   useNativeEsbuild: true,

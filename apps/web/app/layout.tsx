@@ -21,7 +21,8 @@ export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="en" className={`${inter.variable} ${grotesk.variable}`}>
       <body className="min-h-dvh font-sans antialiased">
-        <SerwistProvider swUrl="/serwist/sw.js">{children}</SerwistProvider>
+        {/* No reload when the internet comes back: it would wipe a sale the cashier is ringing up. The till syncs on its own. */}
+        <SerwistProvider swUrl="/serwist/sw.js" reloadOnOnline={false}>{children}</SerwistProvider>
       </body>
     </html>
   );

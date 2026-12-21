@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Camera, Clock, LogOut, Minus, Plus, Printer, Settings, Trash2, Wallet, Wifi, WifiOff } from "lucide-react";
+import { Camera, Clock, LogOut, Minus, Plus, Printer, RefreshCw, Settings, Trash2, Wallet, Wifi, WifiOff } from "lucide-react";
 import { computeSaleTotals, type SaleLine } from "@tecler/core";
 import { Button } from "@/components/ui/button";
 import { Input, Label } from "@/components/ui/input";
@@ -11,9 +11,12 @@ import { kes } from "@/lib/utils";
 import { CameraScanner, cameraScanSupported } from "@/components/camera-scanner";
 import { authClient } from "@/lib/auth-client";
 import {
-  DEMO_PRODUCTS, deviceId, flushSales, getMeta, getPaymentOptions, getPrintSettings, getReceiptHead, refreshCatalog, setMeta, tillDb,
+  DEMO_PRODUCTS, deviceId, getMeta, getPaymentOptions, getPrintSettings, getReceiptHead, setMeta, tillDb,
   type CachedProduct, type PaymentOptions, type PrintSettings, type QueuedSale, type ReceiptHead, type TenderPayment,
 } from "@/lib/till-db";
+import { readState, syncNow } from "@/lib/sync";
+import { syncSoon, useSync } from "@/lib/use-sync";
+import { SyncBanner, SyncPanel, ago } from "./sync-panel";
 import { Checkout } from "./checkout";
 import { PrintArea, Receipt } from "./receipt";
 import { CloseShift, OpenShift, ZReport, ZReportDialog, fetchShift, type Shift } from "./shift";
@@ -28,12 +31,15 @@ interface CartLine {
 const PIN_RE = /^[AP]\d{9}[A-Z]$/i;
 
 export function Till() {
-  const [online, setOnline] = useState(true);
+  const { state: sync, online, sync: syncAll, retry } = useSync();
+  const [syncOpen, setSyncOpen] = useState(false);
   const [mode, setMode] = useState<"live" | "demo">("demo");
+  // False until the device's data is read, so a live till doesn't flash "Demo mode" on start.
+  const [loaded, setLoaded] = useState(false);
   const [products, setProducts] = useState<CachedProduct[]>([]);
   const [query, setQuery] = useState("");
   const [cart, setCart] = useState<CartLine[]>([]);
-  const [pending, setPending] = useState(0);
+  const pending = sync.pending;
   const [buyerPin, setBuyerPin] = useState("");
   const [checkout, setCheckout] = useState<{ branchId: string; options: PaymentOptions } | null>(null);
   const [message, setMessage] = useState("");
@@ -66,13 +72,13 @@ export function Till() {
     const live = (await getMeta("mode")) === "live";
     setMode(live ? "live" : "demo");
     setProducts(live ? await tillDb.products.orderBy("name").toArray() : DEMO_PRODUCTS);
-    setPending(await tillDb.sales.where("synced").equals(0).count());
     setCashier(live ? ((await getMeta("cashier")) ?? "") : "");
     setRole(live ? ((await getMeta("role")) ?? "") : "");
     setHead(live ? await getReceiptHead() : { name: "Demo shop", legalName: null, kraPin: null, vatRegistered: true, address: null, phone: null, email: null, receiptFooter: "Thank you for shopping with us" });
     setPrint(await getPrintSettings());
     const last = await tillDb.sales.orderBy("soldAt").last();
     setLastSale(last ?? null);
+    setLoaded(true);
   }, []);
 
   /** Print whatever is in the print area once it has rendered, then clear it. */
@@ -93,50 +99,43 @@ export function Till() {
   }
 
   async function pushNow(): Promise<number> {
-    await flushSales();
-    const left = await tillDb.sales.where("synced").equals(0).filter((s) => !s.demo).count();
-    setPending(left);
-    return left;
+    await syncNow({ pull: false });
+    return (await readState()).pending;
   }
 
   async function signOut() {
+    if (pending > 0 && !window.confirm(`${pending} sale${pending === 1 ? " hasn't" : "s haven't"} been sent yet. They stay on this device and are sent the next time someone from this shop signs in here. Sign out anyway?`)) return;
     await authClient.signOut();
     await tillDb.meta.put({ key: "mode", value: "demo" });
     router.push("/sign-in");
   }
 
   useEffect(() => {
-    setOnline(navigator.onLine);
-    const on = () => setOnline(true);
-    const off = () => setOnline(false);
-    window.addEventListener("online", on);
-    window.addEventListener("offline", off);
-
     setCanCamera(cameraScanSupported());
     (async () => {
       setDevice(await deviceId());
       await loadLocal();
-      const r = await refreshCatalog();
-      if (r === "signed_out") await tillDb.meta.put({ key: "mode", value: "demo" });
-      await loadLocal();
-      if (r === "ok") {
-        const s = await fetchShift();
-        setShift(s === "unavailable" ? "skipped" : s);
-      } else {
-        setShift("skipped");
-      }
     })();
-
-    const timer = setInterval(async () => {
-      await flushSales();
-      setPending(await tillDb.sales.where("synced").equals(0).count());
-    }, 5000);
-    return () => {
-      window.removeEventListener("online", on);
-      window.removeEventListener("offline", off);
-      clearInterval(timer);
-    };
   }, [loadLocal]);
+
+  // Each successful sync may bring new products, prices, stock or a new sign-in: reload from the device.
+  useEffect(() => {
+    if (sync.lastSyncAt) void loadLocal();
+  }, [sync.lastSyncAt, loadLocal]);
+
+  // Ask about the shift once, when the till starts online. A till that started
+  // offline sells without one and never pops the question mid-sale when the
+  // internet comes back; "Start shift" in the header is there for that.
+  const askedShift = useRef(false);
+  useEffect(() => {
+    if (askedShift.current || sync.syncing || shift !== undefined) return;
+    if (mode === "live" && sync.auth === "ok" && sync.lastSyncAt && online) {
+      askedShift.current = true;
+      void fetchShift().then((s) => setShift(s === "unavailable" ? "skipped" : s));
+    } else if (sync.lastAttemptAt || !online) {
+      setShift((s) => (s === undefined ? "skipped" : s));
+    }
+  }, [mode, sync.auth, sync.lastSyncAt, sync.lastAttemptAt, sync.syncing, online, shift]);
 
   const results = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -224,6 +223,7 @@ export function Till() {
       synced: mode === "demo" ? 1 : 0,
       demo: mode === "demo",
       cashier: cashier || undefined,
+      orgId: mode === "live" ? (await getMeta("orgId")) : undefined,
     };
     await tillDb.sales.add(saved);
     setLastSale(saved);
@@ -233,8 +233,7 @@ export function Till() {
     setCheckout(null);
     const change = payments.reduce((sum, p) => sum + (p.change ?? 0), 0);
     setMessage(`Sale saved: ${kes(totals.total)}${change > 0 ? `. Change ${kes(change)}` : ""}${online ? "" : " (will sync when online)"}`);
-    setPending(await tillDb.sales.where("synced").equals(0).count());
-    flushSales();
+    void syncSoon();
     scanRef.current?.focus();
   }
 
@@ -243,12 +242,17 @@ export function Till() {
       <header className="flex flex-wrap items-center justify-between gap-3 bg-teal-deep px-4 py-3 text-white">
         {role && role !== "cashier" ? <Link href="/app" aria-label="Back office"><Wordmark size={22} light /></Link> : <Wordmark size={22} light />}
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
-          {mode === "demo" && <span className="rounded bg-amber px-2 py-0.5 font-semibold text-teal-deep">Demo mode</span>}
+          {loaded && mode === "demo" && <span className="rounded bg-amber px-2 py-0.5 font-semibold text-teal-deep">Demo mode</span>}
           {cashier && <span>{cashier}</span>}
-          <span className="flex items-center gap-1.5">
-            {online ? <Wifi size={16} aria-hidden="true" /> : <WifiOff size={16} aria-hidden="true" />}
-            {online ? "Online" : "Offline"} · {pending} to sync
-          </span>
+          <button
+            type="button"
+            onClick={() => setSyncOpen(true)}
+            title={`Last synced ${ago(sync.lastSyncAt)}`}
+            className={`flex min-h-9 items-center gap-1.5 rounded-lg px-2 hover:bg-white/10 ${sync.failed > 0 ? "bg-red-700/60" : ""}`}
+          >
+            {sync.syncing ? <RefreshCw size={16} aria-hidden="true" className="animate-spin" /> : online ? <Wifi size={16} aria-hidden="true" /> : <WifiOff size={16} aria-hidden="true" />}
+            {online ? "Online" : "Offline"} · {pending} to sync{sync.failed > 0 ? ` · ${sync.failed} failed` : ""}
+          </button>
           {mode === "live" && shift && shift !== "skipped" && (
             <button type="button" onClick={() => setClosing(true)} className="flex min-h-9 items-center gap-1.5 rounded-lg bg-white/10 px-3 hover:bg-white/20">
               <Clock size={16} aria-hidden="true" />End shift {shift.number}
@@ -267,9 +271,11 @@ export function Till() {
               <LogOut size={16} aria-hidden="true" />Sign out
             </button>
           )}
-          {mode === "demo" && <Link href="/sign-in" className="underline">Sign in</Link>}
+          {loaded && mode === "demo" && <Link href="/sign-in?next=/till/setup" className="underline">Sign in</Link>}
         </div>
       </header>
+
+      <SyncBanner state={sync} online={online} live={mode === "live"} />
 
       {settingsOpen && (
         <section aria-label="Printer settings" className="flex flex-wrap items-end gap-4 border-b border-line bg-white px-4 py-3 text-sm">
@@ -365,6 +371,8 @@ export function Till() {
           onClose={() => setCheckout(null)}
         />
       )}
+
+      {syncOpen && <SyncPanel state={sync} online={online} onSync={syncAll} onRetry={retry} onClose={() => setSyncOpen(false)} />}
 
       {camera && <CameraScanner continuous onCode={onCameraCode} onClose={() => { setCamera(false); scanRef.current?.focus(); }} />}
 
