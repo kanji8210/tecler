@@ -3,7 +3,8 @@
  * They live in the `inventory` schema so existing database grants already cover them.
  * Every one of these documents changes stock only through inventory.stock_movements.
  */
-import { index, numeric, text, timestamp, uuid, boolean, integer, uniqueIndex } from "drizzle-orm/pg-core";
+import { sql } from "drizzle-orm";
+import { index, numeric, text, timestamp, uuid, boolean, integer, uniqueIndex, date, type AnyPgColumn } from "drizzle-orm/pg-core";
 import { branches } from "./core";
 import { inventory, products } from "./inventory";
 
@@ -75,6 +76,8 @@ export const goodsReceipts = inventory.table(
     deliveryNoteNo: text("delivery_note_no"),
     total: numeric("total", { precision: 14, scale: 2 }).notNull(),
     note: text("note"),
+    /** The supplier bill that charges for this delivery, once it is entered. */
+    billId: uuid("bill_id").references((): AnyPgColumn => supplierBills.id),
     receivedBy: text("received_by"),
     receivedAt: timestamp("received_at", { withTimezone: true }).notNull().defaultNow(),
   },
@@ -114,6 +117,8 @@ export const supplierReturns = inventory.table(
     note: text("note"),
     createdBy: text("created_by"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    /** When the supplier credited or replaced the goods. */
+    settledAt: timestamp("settled_at", { withTimezone: true }),
   },
   (t) => [index("rts_org_created_idx").on(t.orgId, t.createdAt), uniqueIndex("rts_org_number_uq").on(t.orgId, t.number)],
 );
@@ -174,4 +179,70 @@ export const stockAdjustmentLines = inventory.table(
     unitCost: numeric("unit_cost", { precision: 14, scale: 2 }).notNull(),
   },
   (t) => [index("adj_lines_adj_idx").on(t.adjustmentId)],
+);
+
+/**
+ * A supplier's invoice (bill), entered by the shop and matched to the deliveries (GRNs) it
+ * charges for. What is still owed is total - paid_amount; status follows from the two.
+ */
+export const supplierBills = inventory.table(
+  "supplier_bills",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    orgId: text("org_id").notNull(),
+    branchId: uuid("branch_id").notNull().references(() => branches.id),
+    supplierId: uuid("supplier_id").notNull().references(() => suppliers.id),
+    number: text("number").notNull(),
+    /** The number printed on the supplier's own invoice. */
+    supplierInvoiceNo: text("supplier_invoice_no").notNull(),
+    invoiceDate: date("invoice_date", { mode: "string" }).notNull(),
+    dueDate: date("due_date", { mode: "string" }).notNull(),
+    total: numeric("total", { precision: 14, scale: 2 }).notNull(),
+    /** VAT shown on the supplier's invoice, if any (input VAT). */
+    vatAmount: numeric("vat_amount", { precision: 14, scale: 2 }),
+    paidAmount: numeric("paid_amount", { precision: 14, scale: 2 }).notNull().default("0"),
+    status: text("status").notNull().default("open"), // open, part_paid, paid, void
+    note: text("note"),
+    createdBy: text("created_by"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index("bills_org_due_idx").on(t.orgId, t.dueDate),
+    uniqueIndex("bills_org_number_uq").on(t.orgId, t.number),
+    /** The same supplier invoice cannot be entered twice (voided ones aside). */
+    uniqueIndex("bills_supplier_invoice_uq").on(t.orgId, t.supplierId, t.supplierInvoiceNo).where(sql`status <> 'void'`),
+  ],
+);
+
+/** Money paid to a supplier. Allocated to bills; anything not allocated is held on account. */
+export const supplierPayments = inventory.table(
+  "supplier_payments",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    orgId: text("org_id").notNull(),
+    supplierId: uuid("supplier_id").notNull().references(() => suppliers.id),
+    number: text("number").notNull(),
+    paidOn: date("paid_on", { mode: "string" }).notNull(),
+    method: text("method").notNull(), // cash, mpesa, bank, cheque
+    /** M-Pesa code, bank reference or cheque number. */
+    reference: text("reference"),
+    amount: numeric("amount", { precision: 14, scale: 2 }).notNull(),
+    status: text("status").notNull().default("posted"), // posted, void
+    note: text("note"),
+    createdBy: text("created_by"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("spay_org_paid_idx").on(t.orgId, t.paidOn), uniqueIndex("spay_org_number_uq").on(t.orgId, t.number)],
+);
+
+export const supplierPaymentAllocations = inventory.table(
+  "supplier_payment_allocations",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    orgId: text("org_id").notNull(),
+    paymentId: uuid("payment_id").notNull().references(() => supplierPayments.id, { onDelete: "cascade" }),
+    billId: uuid("bill_id").notNull().references(() => supplierBills.id),
+    amount: numeric("amount", { precision: 14, scale: 2 }).notNull(),
+  },
+  (t) => [index("spay_alloc_payment_idx").on(t.paymentId), index("spay_alloc_bill_idx").on(t.billId)],
 );

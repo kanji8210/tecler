@@ -68,6 +68,10 @@ The events worker reads `core.events` for every shop. Give it its own role with 
 
 The web app's `build` script runs migrations first when a database is configured (`DATABASE_URL_UNPOOLED`, else `DATABASE_URL`), then builds. Without a database it skips them, so previews still build.
 
-Neon's owner role can bypass row-level security, so you don't point the app at it directly for shop data. Migration `0015_app_role` creates a `NOLOGIN` `tecler_app` role and lets the owner switch to it, and `withTenant()` switches every shop transaction to `tecler_app`. One connection string from Vercel is enough. See [deploy-vercel.md](deploy-vercel.md) for the full steps.
+Neon's owner role can bypass row-level security, so you don't point the app at it directly for shop data. Migration `0023_app_role` creates a `NOLOGIN` `tecler_app` role and lets the owner switch to it, and `withTenant()` switches every shop transaction to `tecler_app`. One connection string from Vercel is enough. See [deploy-vercel.md](deploy-vercel.md) for the full steps.
 
 The same applies to any connection whose role isn't `tecler_app` but is allowed to `SET ROLE tecler_app`. When the app already connects as `tecler_app` (the local setup above), nothing changes.
+
+## Shifts
+
+Migrations `0019_shifts` and `0020_shifts_rls` add `pos.shifts`, one row per cashier shift, with the same shop isolation policy. Only one shift per cashier and branch can be open (a partial unique index). Sales are counted into a shift by cashier, branch and time, so sales made offline still land in the right shift once they sync; the totals are frozen on the row when the shift closes.

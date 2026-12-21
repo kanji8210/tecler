@@ -40,7 +40,7 @@ The nightly forecast job in `apps/web/vercel.json` is picked up automatically as
 
 Neon's owner role (`neondb_owner`) can bypass row-level security. So the app never reads shop data as that role:
 
-- Migration `0015_app_role` creates a restricted `tecler_app` role (no login, no `BYPASSRLS`), grants it the app's tables, and lets the owner role switch to it.
+- Migration `0023_app_role` creates a restricted `tecler_app` role (no login, no `BYPASSRLS`), grants it the app's tables, and lets the owner role switch to it.
 - `withTenant()` switches each shop transaction to `tecler_app` before running any query, so row-level security always applies, even though the connection string is the owner's.
 
 You can check it from the Neon SQL editor after the first deploy:

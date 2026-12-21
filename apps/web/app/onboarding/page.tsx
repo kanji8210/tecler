@@ -25,7 +25,8 @@ export default function Onboarding() {
       return setError(error?.message ?? "Could not create your shop");
     }
     await authClient.organization.setActive({ organizationId: data.id });
-    router.push("/app");
+    // Next: set this device up as a till (sync, install, offline). It links on to the back office.
+    router.push("/till/setup");
   }
 
   return (

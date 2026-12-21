@@ -1,3 +1,4 @@
+import { redirect } from "next/navigation";
 import { dashboardFor } from "@/lib/role-dashboards";
 import { requireShop } from "@/lib/session";
 import { AccountsDashboard } from "./_dashboards/accounts";
@@ -12,6 +13,8 @@ export const dynamic = "force-dynamic";
 export default async function Dashboard({ searchParams }: { searchParams: Promise<{ denied?: string; as?: string }> }) {
   const shop = await requireShop();
   const { denied, as } = await searchParams;
+  // Cashiers work at the till. Their day's takings are on the till's shift report.
+  if (shop.role === "cashier" && !denied) redirect("/till");
   const kinds = ["business", "supervisor", "cashier", "stock", "accounts"] as const;
   const preview = shop.role === "owner" && kinds.find((k) => k === as);
   const kind = preview || dashboardFor(shop.role);

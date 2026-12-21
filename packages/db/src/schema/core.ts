@@ -1,6 +1,6 @@
 /** Platform core: shop settings, branches, events (outbox) and audit log. */
 import { sql } from "drizzle-orm";
-import { bigserial, boolean, index, integer, jsonb, numeric, pgSchema, primaryKey, text, timestamp, uniqueIndex, uuid, type AnyPgColumn } from "drizzle-orm/pg-core";
+import { bigserial, boolean, date, index, integer, jsonb, numeric, pgSchema, primaryKey, text, timestamp, uniqueIndex, uuid, type AnyPgColumn } from "drizzle-orm/pg-core";
 import { organization, user } from "./auth";
 
 export const core = pgSchema("core");
@@ -169,6 +169,8 @@ export const customers = core.table(
     kraPin: text("kra_pin"),
     address: text("address"),
     creditLimit: numeric("credit_limit", { precision: 14, scale: 2 }),
+    /** Days the customer has to pay an invoice. */
+    paymentTermsDays: integer("payment_terms_days").notNull().default(30),
     active: boolean("active").notNull().default(true),
     createdBy: text("created_by"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
@@ -201,4 +203,75 @@ export const staffCharges = core.table(
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index("staff_charges_org_user_idx").on(t.orgId, t.userId)],
+);
+
+/** Money a customer paid towards what they owe. Allocated to invoices; the rest stays on account. */
+export const customerPayments = core.table(
+  "customer_payments",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    orgId: text("org_id").notNull().references(() => organization.id, { onDelete: "cascade" }),
+    customerId: uuid("customer_id").notNull().references(() => customers.id),
+    number: text("number").notNull(),
+    receivedOn: date("received_on", { mode: "string" }).notNull(),
+    method: text("method").notNull(), // cash, mpesa, bank, cheque, card
+    /** M-Pesa code, bank reference or cheque number. */
+    reference: text("reference"),
+    amount: numeric("amount", { precision: 14, scale: 2 }).notNull(),
+    status: text("status").notNull().default("posted"), // posted, void
+    note: text("note"),
+    createdBy: text("created_by"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("cpay_org_received_idx").on(t.orgId, t.receivedOn), uniqueIndex("cpay_org_number_uq").on(t.orgId, t.number)],
+);
+
+export const customerPaymentAllocations = core.table(
+  "customer_payment_allocations",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    orgId: text("org_id").notNull(),
+    paymentId: uuid("payment_id").notNull().references(() => customerPayments.id, { onDelete: "cascade" }),
+    /** The invoice (a sale with an amount on account) this money settles. */
+    saleId: uuid("sale_id").notNull(),
+    amount: numeric("amount", { precision: 14, scale: 2 }).notNull(),
+  },
+  (t) => [index("cpay_alloc_payment_idx").on(t.paymentId), index("cpay_alloc_sale_idx").on(t.saleId)],
+);
+
+/**
+ * Tills and other devices that sell offline. A device makes its own id the first
+ * time it opens the till; registering it ties it to a shop and branch. Every sync
+ * updates when it was last seen and how many sales it still holds, so the owner
+ * can see a till that has stopped syncing. A revoked device can't push or pull.
+ */
+export const devices = core.table(
+  "devices",
+  {
+    orgId: text("org_id").notNull().references(() => organization.id, { onDelete: "cascade" }),
+    /** UUID made on the device and kept in its local database. */
+    id: text("id").notNull(),
+    name: text("name").notNull(),
+    branchId: uuid("branch_id").notNull().references(() => branches.id),
+    /** "android", "ios", "windows", "mac", "linux" or "other". */
+    platform: text("platform"),
+    /** Running as an installed app rather than a browser tab. */
+    installed: boolean("installed").notNull().default(false),
+    appVersion: text("app_version"),
+    registeredBy: text("registered_by"),
+    registeredAt: timestamp("registered_at", { withTimezone: true }).notNull().defaultNow(),
+    lastSeenAt: timestamp("last_seen_at", { withTimezone: true }),
+    lastSeenBy: text("last_seen_by"),
+    /** Last time the device pushed or pulled successfully. */
+    lastSyncAt: timestamp("last_sync_at", { withTimezone: true }),
+    /** Sales waiting on the device at its last check-in. */
+    pendingSales: integer("pending_sales").notNull().default(0),
+    /** Sales the server turned down that are still on the device. */
+    failedSales: integer("failed_sales").notNull().default(0),
+    /** Oldest sale still waiting on the device, so a stuck till stands out. */
+    oldestPendingAt: timestamp("oldest_pending_at", { withTimezone: true }),
+    revokedAt: timestamp("revoked_at", { withTimezone: true }),
+    revokedBy: text("revoked_by"),
+  },
+  (t) => [primaryKey({ columns: [t.orgId, t.id] }), index("devices_org_seen_idx").on(t.orgId, t.lastSeenAt)],
 );

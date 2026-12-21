@@ -110,8 +110,64 @@
     {
       "idx": 15,
       "version": "7",
-      "when": 1797177858378,
-      "tag": "0015_app_role",
+      "when": 1797343795837,
+      "tag": "0015_supplier_bills_payments",
+      "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1797343799824,
+      "tag": "0016_supplier_bills_payments_rls",
+      "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1797344280239,
+      "tag": "0017_customer_invoices",
+      "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1797344281180,
+      "tag": "0018_customer_invoices_rls",
+      "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1797352864318,
+      "tag": "0019_shifts",
+      "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1797352865023,
+      "tag": "0020_shifts_rls",
+      "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1797846202051,
+      "tag": "0021_devices",
+      "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1797846202705,
+      "tag": "0022_devices_rls",
+      "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1797847920452,
+      "tag": "0023_app_role",
       "breakpoints": true
     }
   ]

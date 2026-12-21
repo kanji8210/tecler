@@ -30,6 +30,7 @@ export const posModule = defineModule({
   nav: [
     { label: "Till", href: "/till", icon: "ShoppingCart", minLevel: "user" },
     { label: "Sales", href: "/app/sales", icon: "Receipt", minLevel: "read" },
+    { label: "Shifts", href: "/app/sales/shifts", icon: "Clock", minLevel: "manager" },
   ],
   publishes: ["sale.completed", "sale.credit_note"],
 });
@@ -67,4 +68,18 @@ export const syncedSale = z.object({
 });
 export type SyncedSale = z.infer<typeof syncedSale>;
 
-export const syncPushBody = z.object({ deviceId: z.string().min(1), sales: z.array(syncedSale).max(500) });
+export const syncPushBody = z.object({
+  deviceId: z.string().min(1),
+  sales: z.array(syncedSale).max(500),
+  /** What the device still holds after this push, for the back office's device list. */
+  status: z
+    .object({
+      pending: z.number().int().nonnegative(),
+      failed: z.number().int().nonnegative(),
+      oldestPendingAt: z.string().datetime().optional().nullable(),
+      installed: z.boolean().optional(),
+      appVersion: z.string().max(40).optional().nullable(),
+    })
+    .optional()
+    .nullable(),
+});

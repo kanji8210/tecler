@@ -6,7 +6,7 @@ import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 type AnyPgDb = PgDatabase<PgQueryResultHKT, any>;
 export type TenantTx = Parameters<Parameters<AnyPgDb["transaction"]>[0]>[0];
 
-/** The restricted role shop data is read and written as (created by migration 0015). */
+/** The restricted role shop data is read and written as (created by migration 0023). */
 export const APP_ROLE = "tecler_app";
 
 /**
