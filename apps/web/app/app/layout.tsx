@@ -5,6 +5,7 @@ import { Wordmark } from "@/components/wordmark";
 import { SidebarNav, type NavGroup } from "@/components/sidebar-nav";
 import { SignOut } from "@/components/sign-out";
 import { VerifyEmailBanner } from "@/components/verify-email-banner";
+import { isSuperAdmin } from "@/lib/admin";
 import { registry } from "@/lib/modules";
 import { requireShop } from "@/lib/session";
 
@@ -30,6 +31,9 @@ export default async function BackOfficeLayout({ children }: { children: ReactNo
         </div>
         <SidebarNav groups={groups} />
         <div className="mt-auto flex flex-col gap-2 border-t border-white/10 pt-4">
+          {isSuperAdmin({ email: shop.userEmail, emailVerified: shop.emailVerified }) && (
+            <Link href="/admin" className="mx-3 rounded-lg bg-amber px-3 py-2 text-center text-sm font-semibold text-teal-deep hover:brightness-95">Platform admin</Link>
+          )}
           <div className="flex items-center gap-3 px-3">
             <span aria-hidden="true" className="grid size-9 place-items-center rounded-full bg-amber font-semibold text-teal-deep">{initials}</span>
             <div className="min-w-0">

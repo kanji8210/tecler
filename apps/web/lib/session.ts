@@ -90,7 +90,11 @@ export async function requireShop(): Promise<ShopContext> {
   const shop = await loadShop();
   if (shop === "no_database") redirect("/setup");
   if (shop === "signed_out") redirect("/sign-in");
-  if (shop === "no_shop") redirect("/onboarding");
+  if (shop === "no_shop") {
+    // A platform admin without a shop of their own lands on the admin dashboard.
+    const { currentUser, isSuperAdmin } = await import("./admin");
+    redirect(isSuperAdmin(await currentUser()) ? "/admin" : "/onboarding");
+  }
   if (shop === "disabled") redirect("/disabled");
   return shop;
 }

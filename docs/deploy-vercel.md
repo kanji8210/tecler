@@ -30,6 +30,7 @@ In **Settings → Environment Variables**:
 | `SMTP_USER` | the Gmail address that sends "confirm your email" and "reset your password" | Production (and Preview if you want real emails there) |
 | `SMTP_PASS` | a Google app password for that account (see below), not its normal password | Production (and Preview) |
 | `EMAIL_FROM` | optional sender name and address, e.g. `TECLER <you@gmail.com>`. Defaults to `TECLER <SMTP_USER>` | Production |
+| `SUPER_ADMIN_EMAILS` | your own email(s), comma separated. They get the platform admin dashboard at `/admin` once they've signed up and confirmed the email | Production (and Preview) |
 
 Without `SMTP_USER` and `SMTP_PASS` (or a `RESEND_API_KEY`, the other option), account emails only appear in the function logs.
 
