@@ -50,7 +50,6 @@ export default async function AdminHome({ searchParams }: { searchParams: Promis
           <p className="text-sm text-muted">{now.toLocaleDateString("en-KE", { weekday: "long", day: "numeric", month: "long", timeZone: "Africa/Nairobi" })}</p>
           <h1 className="font-display text-3xl font-bold">All shops</h1>
         </div>
-        <Link href="/admin/activity" className="text-sm font-semibold text-teal underline">Activity across TECLER</Link>
       </header>
 
       {sp.paused === "1" && (
@@ -132,7 +131,7 @@ export default async function AdminHome({ searchParams }: { searchParams: Promis
                   const stage = setupStage(s);
                   return (
                     <tr key={s.id} className="border-b border-line last:border-0 hover:bg-mist/40">
-                      <td className="px-5 py-3">
+                      <td className="min-w-[13rem] px-5 py-3">
                         <Link href={`/admin/shops/${s.id}`} className="font-semibold text-teal underline">{s.name}</Link>
                         <p className="text-xs text-muted">Since {day(s.createdAt)} · {s.branches} {s.branches === 1 ? "branch" : "branches"} · {s.staff} {s.staff === 1 ? "person" : "people"}</p>
                       </td>
