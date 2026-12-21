@@ -1,0 +1,4 @@
+name,barcode,price,cost,tax,unit,section,stock,reorder
+Sugar 2kg,6161100000017,349,300,B,pc,Groceries,24,6
+Maize flour 2kg,6161100000055,189,160,A,pc,Groceries,40,10
+"Tomatoes, per kg",,120,80,C,kg,Fresh produce,15,

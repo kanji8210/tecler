@@ -28,6 +28,7 @@ export const inventoryModule = defineModule({
   },
   nav: [
     { label: "Products", href: "/app/products", icon: "Package", minLevel: "read" },
+    { label: "Import products", href: "/app/products/import", icon: "FileUp", minLevel: "manager" },
     { label: "Sections", href: "/app/products/sections", icon: "Tags", minLevel: "admin" },
     { label: "Stock", href: "/app/stock", icon: "Boxes", minLevel: "read" },
     { label: "Spoilage & adjustments", href: "/app/stock/adjustments", icon: "PackageX", minLevel: "user" },

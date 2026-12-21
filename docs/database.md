@@ -67,3 +67,7 @@ The events worker reads `core.events` for every shop. Give it its own role with 
 ## Deploying on Vercel
 
 The web app's `build` script runs migrations first when a database is configured (`DATABASE_URL_UNPOOLED`, else `DATABASE_URL`), then builds. Without a database it skips them, so previews still build. Neon's default role is not a superuser, so row-level security applies to it.
+
+## Shifts
+
+Migrations `0019_shifts` and `0020_shifts_rls` add `pos.shifts`, one row per cashier shift, with the same shop isolation policy. Only one shift per cashier and branch can be open (a partial unique index). Sales are counted into a shift by cashier, branch and time, so sales made offline still land in the right shift once they sync; the totals are frozen on the row when the shift closes.

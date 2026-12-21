@@ -28,6 +28,10 @@ export async function POST(req: Request) {
       results.push({ id: sale.id, status: "error" as const, error: "You don't work in this branch." });
       continue;
     }
+    if (sale.originalSaleId && !can(shop, "pos.refund")) {
+      results.push({ id: sale.id, status: "error" as const, error: "You don't have permission to refund." });
+      continue;
+    }
     try {
       results.push(await withTenant(db, shop.orgId, (tx) => recordSale(tx, shop.orgId, parsed.data.deviceId, sale, shop.userId)));
     } catch (e) {

@@ -134,6 +134,20 @@
       "when": 1797344281180,
       "tag": "0018_customer_invoices_rls",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1797352864318,
+      "tag": "0019_shifts",
+      "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1797352865023,
+      "tag": "0020_shifts_rls",
+      "breakpoints": true
     }
   ]
 }

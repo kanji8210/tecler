@@ -1,5 +1,6 @@
 /** POS module: sales, lines, payments and gapless eTIMS invoice counters. */
-import { char, date, index, integer, jsonb, numeric, pgSchema, primaryKey, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import { sql } from "drizzle-orm";
+import { char, date, index, integer, jsonb, numeric, pgSchema, primaryKey, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { branches, customers } from "./core";
 import { products, sections } from "./inventory";
 
@@ -124,4 +125,42 @@ export const paymentRequests = pos.table(
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index("payment_requests_ref_idx").on(t.providerRef), index("payment_requests_org_created_idx").on(t.orgId, t.createdAt)],
+);
+
+/**
+ * A cashier's shift at a till: opened with a cash float, closed with the cash counted.
+ * Sales belong to a shift by cashier, branch and time, so sales made offline still count.
+ * Totals are kept as they were when the shift closed (the Z-report).
+ */
+export const shifts = pos.table(
+  "shifts",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    orgId: text("org_id").notNull(),
+    branchId: uuid("branch_id").notNull().references(() => branches.id),
+    cashierId: text("cashier_id").notNull(),
+    deviceId: text("device_id"),
+    number: text("number").notNull(),
+    status: text("status").notNull().default("open"), // open, closed
+    openedAt: timestamp("opened_at", { withTimezone: true }).notNull().defaultNow(),
+    openingFloat: numeric("opening_float", { precision: 14, scale: 2 }).notNull().default("0"),
+    closedAt: timestamp("closed_at", { withTimezone: true }),
+    closedBy: text("closed_by"),
+    salesCount: integer("sales_count"),
+    refundsCount: integer("refunds_count"),
+    salesTotal: numeric("sales_total", { precision: 14, scale: 2 }),
+    refundsTotal: numeric("refunds_total", { precision: 14, scale: 2 }),
+    /** Net takings by method when the shift closed: { cash, mpesa, card, credit }. */
+    byMethod: jsonb("by_method").$type<Record<string, number>>(),
+    expectedCash: numeric("expected_cash", { precision: 14, scale: 2 }),
+    countedCash: numeric("counted_cash", { precision: 14, scale: 2 }),
+    /** Counted less expected: negative is a shortage. */
+    cashVariance: numeric("cash_variance", { precision: 14, scale: 2 }),
+    note: text("note"),
+  },
+  (t) => [
+    index("shifts_org_opened_idx").on(t.orgId, t.openedAt),
+    uniqueIndex("shifts_org_number_uq").on(t.orgId, t.number),
+    uniqueIndex("shifts_one_open_uq").on(t.orgId, t.cashierId, t.branchId).where(sql`status = 'open'`),
+  ],
 );

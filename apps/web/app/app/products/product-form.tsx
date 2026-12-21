@@ -1,5 +1,7 @@
 "use client";
-import { useActionState } from "react";
+import { useActionState, useEffect, useRef, useState } from "react";
+import { Camera } from "lucide-react";
+import { CameraScanner, cameraScanSupported } from "@/components/camera-scanner";
 import { Button } from "@/components/ui/button";
 import { Input, Label } from "@/components/ui/input";
 import { addProduct, type FormState } from "./actions";
@@ -17,7 +19,7 @@ export function ProductForm({ sections }: { sections: { id: string; name: string
   return (
     <form action={action} className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
       <div className="flex flex-col gap-1.5 sm:col-span-2"><Label htmlFor="name">Product name</Label><Input id="name" name="name" required /></div>
-      <div className="flex flex-col gap-1.5"><Label htmlFor="barcode">Barcode</Label><Input id="barcode" name="barcode" inputMode="numeric" placeholder="Scan or type" /></div>
+      <BarcodeField />
       <div className="flex flex-col gap-1.5"><Label htmlFor="unitPrice">Selling price (KES, incl. VAT)</Label><Input id="unitPrice" name="unitPrice" type="number" step="0.01" min="0" required /></div>
       <div className="flex flex-col gap-1.5"><Label htmlFor="costPrice">Cost price (KES)</Label><Input id="costPrice" name="costPrice" type="number" step="0.01" min="0" /></div>
       <div className="flex flex-col gap-1.5">
@@ -40,5 +42,27 @@ export function ProductForm({ sections }: { sections: { id: string; name: string
       {state.error && <p role="alert" className="text-sm text-red-700 sm:col-span-3">{state.error}</p>}
       {state.ok && <p role="status" className="text-sm text-teal sm:col-span-3">Product added.</p>}
     </form>
+  );
+}
+
+/** Barcode box that a USB scanner types into, with a camera button on phones that can read barcodes. */
+function BarcodeField() {
+  const ref = useRef<HTMLInputElement>(null);
+  const [camera, setCamera] = useState(false);
+  const [canCamera, setCanCamera] = useState(false);
+  useEffect(() => setCanCamera(cameraScanSupported()), []);
+  return (
+    <div className="flex flex-col gap-1.5">
+      <Label htmlFor="barcode">Barcode</Label>
+      <div className="flex gap-2">
+        <Input
+          id="barcode" name="barcode" ref={ref} inputMode="numeric" placeholder="Scan or type"
+          // A scanner presses Enter after the code; don't let that submit the form half filled.
+          onKeyDown={(e) => { if (e.key === "Enter") e.preventDefault(); }}
+        />
+        {canCamera && <Button type="button" variant="outline" onClick={() => setCamera(true)} aria-label="Read barcode with camera"><Camera size={18} aria-hidden="true" /></Button>}
+      </div>
+      {camera && <CameraScanner onCode={(code) => { if (ref.current) ref.current.value = code; setCamera(false); }} onClose={() => setCamera(false)} />}
+    </div>
   );
 }
