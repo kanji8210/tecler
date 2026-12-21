@@ -15,6 +15,9 @@ function createAuth() {
       schema: { user, session, account, verification, organization: orgTable, member, invitation },
     }),
     emailAndPassword: { enabled: true, minPasswordLength: 8 },
+    // Tills can be offline for days. Sessions last 30 days and renew whenever the
+    // till syncs (at most once a day), so a till in daily use never gets signed out.
+    session: { expiresIn: 60 * 60 * 24 * 30, updateAge: 60 * 60 * 24 },
     user: { additionalFields: { phone: { type: "string", required: false } } },
     plugins: [
       organization({

@@ -25,6 +25,7 @@ export async function BusinessDashboard({ shop, denied }: { shop: ShopContext; d
 
   const setup = [
     { done: data.counts.products > 0, label: "Add your products", href: "/app/products" },
+    { done: data.counts.devices > 0, label: "Set up a till that works offline", href: "/till/setup" },
     { done: on("mpesa_daraja"), label: "Connect M-Pesa", href: "/app/settings/integrations/mpesa_daraja", admin: true },
     { done: on("kra_etims"), label: "Connect KRA eTIMS", href: "/app/settings/integrations/kra_etims", admin: true },
     { done: data.counts.staff > 1, label: "Add your staff", href: "/app/settings/users/new", admin: true },
