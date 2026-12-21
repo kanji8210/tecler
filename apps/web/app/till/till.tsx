@@ -29,6 +29,7 @@ interface CartLine {
 }
 
 const PIN_RE = /^[AP]\d{9}[A-Z]$/i;
+const ROLE_LABEL: Record<string, string> = { owner: "Owner", manager: "Manager", supervisor: "Supervisor", cashier: "Cashier", stock_clerk: "Stock clerk", accountant: "Accountant" };
 
 export function Till() {
   const { state: sync, online, sync: syncAll, retry } = useSync();
@@ -47,6 +48,8 @@ export function Till() {
   const router = useRouter();
   const [cashier, setCashier] = useState("");
   const [role, setRole] = useState("");
+  const [realRole, setRealRole] = useState("");
+  const [actingAs, setActingAs] = useState("");
   const [head, setHead] = useState<ReceiptHead | null>(null);
   const [print, setPrint] = useState<PrintSettings>({ paper: 80, autoPrint: false });
   const [lastSale, setLastSale] = useState<QueuedSale | null>(null);
@@ -74,6 +77,8 @@ export function Till() {
     setProducts(live ? await tillDb.products.orderBy("name").toArray() : DEMO_PRODUCTS);
     setCashier(live ? ((await getMeta("cashier")) ?? "") : "");
     setRole(live ? ((await getMeta("role")) ?? "") : "");
+    setRealRole(live ? ((await getMeta("realRole")) ?? "") : "");
+    setActingAs(live ? ((await getMeta("actingAs")) ?? "") : "");
     setHead(live ? await getReceiptHead() : { name: "Demo shop", legalName: null, kraPin: null, vatRegistered: true, address: null, phone: null, email: null, receiptFooter: "Thank you for shopping with us" });
     setPrint(await getPrintSettings());
     const last = await tillDb.sales.orderBy("soldAt").last();
@@ -242,6 +247,16 @@ export function Till() {
       <header className="flex flex-wrap items-center justify-between gap-3 bg-teal-deep px-4 py-3 text-white">
         {role && role !== "cashier" ? <Link href="/app" aria-label="Back office"><Wordmark size={22} light /></Link> : <Wordmark size={22} light />}
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
+          {actingAs && realRole && (
+            // Working as a lower role (e.g. a supervisor covering a till): one tap back to their own.
+            <form action="/api/act-as" method="post" className="flex items-center gap-2">
+              <input type="hidden" name="role" value="" />
+              <span className="rounded bg-white/15 px-2 py-0.5">Working as {ROLE_LABEL[actingAs] ?? actingAs}</span>
+              <button type="submit" disabled={!online} className="rounded bg-amber px-2 py-0.5 font-semibold text-teal-deep disabled:opacity-50">
+                Back to {ROLE_LABEL[realRole] ?? realRole}
+              </button>
+            </form>
+          )}
           {loaded && mode === "demo" && <span className="rounded bg-amber px-2 py-0.5 font-semibold text-teal-deep">Demo mode</span>}
           {cashier && <span>{cashier}</span>}
           <button

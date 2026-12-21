@@ -1,10 +1,11 @@
 import "server-only";
-import { headers } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
-import { effectivePlan, type AccessContext, type AccessLevel, type Plan, type Role } from "@tecler/platform";
+import { ROLE_PRESETS, effectivePlan, type AccessContext, type AccessLevel, type Plan, type Role } from "@tecler/platform";
 import { asc, branches, eq, getDb, hasDatabase, member, orgSettings, organization, session, withTenant } from "@tecler/db";
 import { loadAccess } from "@tecler/module-settings/server";
 import { getAuth } from "./auth";
+import { ACT_AS_COOKIE, actingRole } from "./act-as";
 import { registry } from "./modules";
 
 export interface ShopContext {
@@ -15,7 +16,12 @@ export interface ShopContext {
   emailVerified: boolean;
   orgId: string;
   shopName: string;
+  /** The role this person works as right now (their own, or a lower one they switched to). */
   role: Role;
+  /** Their own role in the shop. */
+  realRole: Role;
+  /** Set while they work as a lower role. */
+  actingAs: Role | null;
   access: AccessContext;
   /** The user's level in each active module. */
   levels: Record<string, AccessLevel>;
@@ -64,7 +70,14 @@ export async function loadShop(): Promise<ShopContext | ShopProblem> {
     const allowed = a.allBranches ? all : all.filter((b) => a.branchIds.includes(b.id));
     const plan = planOverride() ?? effectivePlan(settings?.plan);
     const enabledModules = settings?.enabledModules ?? ["pos", "inventory"];
-    const access: AccessContext = { role: a.role, overrides: a.overrides };
+    // Working as a lower role: that role's default access and limits, never more than their own.
+    const acting = actingRole(a.role, (await cookies()).get(ACT_AS_COOKIE)?.value);
+    const role = acting ?? a.role;
+    const access: AccessContext = acting ? { role: acting } : { role: a.role, overrides: a.overrides };
+    const preset = ROLE_PRESETS[role];
+    const limits = acting
+      ? { discountMaxPct: Math.min(a.discountMaxPct, preset.limits.discountMaxPct), refundMax: Math.min(a.refundMax, preset.limits.refundMax) }
+      : { discountMaxPct: a.discountMaxPct, refundMax: a.refundMax };
     return {
       userId: s.user.id,
       userName: s.user.name,
@@ -72,7 +85,9 @@ export async function loadShop(): Promise<ShopContext | ShopProblem> {
       emailVerified: Boolean(s.user.emailVerified),
       orgId: shopId,
       shopName: org?.name ?? "My shop",
-      role: a.role,
+      role,
+      realRole: a.role,
+      actingAs: acting,
       access,
       levels: registry.levels(access, plan, enabledModules),
       plan,
@@ -80,7 +95,7 @@ export async function loadShop(): Promise<ShopContext | ShopProblem> {
       branches: allowed,
       allBranches: a.allBranches,
       branchId: allowed[0]?.id ?? "",
-      limits: { discountMaxPct: a.discountMaxPct, refundMax: a.refundMax },
+      limits,
     };
   });
 }

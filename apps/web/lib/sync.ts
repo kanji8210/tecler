@@ -58,6 +58,9 @@ interface CatalogResponse {
   stock: Record<string, number>;
   cashier: string;
   role?: string;
+  /** Set while the signed-in person works as a lower role. */
+  actingAs?: string | null;
+  realRole?: string;
   shopName?: string;
   payments?: PaymentOptions;
   receipt?: ReceiptHead;
@@ -259,6 +262,8 @@ async function pull(result: SyncResult): Promise<void> {
     await setMeta("deviceName", body.device.name ?? "");
     await setMeta("cashier", body.cashier);
     await setMeta("role", body.role ?? "");
+    await setMeta("realRole", body.realRole ?? body.role ?? "");
+    await setMeta("actingAs", body.actingAs ?? "");
     await setMeta("canRefund", body.canRefund ? "1" : "0");
     await setMeta("payments", JSON.stringify(body.payments ?? {}));
     await setMeta("receipt", JSON.stringify(body.receipt ?? { name: body.shopName ?? "My shop" }));
