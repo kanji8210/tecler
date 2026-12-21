@@ -55,6 +55,7 @@ See [docs/database.md](docs/database.md) for the database role setup, and [docs/
 
 ```
 apps/web            Next.js app: back office, till, API routes, service worker
+apps/hub            TECLER Hub for the shop PC (first test: can browser tills reach it over Wi-Fi)
 modules/pos         Sales, payments, invoice numbers, sync
 modules/inventory   Products, stock ledger, stock levels
 modules/procurement Suppliers, purchase orders, goods received, returns to supplier
@@ -73,6 +74,7 @@ packages/payments   Payment gateway interface and M-Pesa adapter
 - [Supported hardware](docs/hardware.md)
 - [Architecture](docs/architecture.md)
 - [Offline tills and sync](docs/offline-sync.md)
+- [Shop hub: first test](docs/shop-hub.md)
 - [Database and security](docs/database.md)
 - [Deploying on Vercel](docs/deploy-vercel.md)
 - [Analytics and forecasting](docs/analytics.md)
