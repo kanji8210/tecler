@@ -59,12 +59,14 @@ export function SelectField({ label, name, options, className, placeholder, defa
 }
 
 /** A small form with one button, e.g. "Mark as sent". */
-export function ButtonForm({ action, label, hidden, variant = "outline", confirm }: {
+export function ButtonForm({ action, label, hidden, variant = "outline", confirm, showOk = false }: {
   action: FormAction;
   label: string;
   hidden: Record<string, string>;
   variant?: "primary" | "outline" | "accent" | "ghost";
   confirm?: string;
+  /** Show the action's success line under the button. */
+  showOk?: boolean;
 }) {
   const [state, formAction, pending] = useActionState(action, {});
   return (
@@ -72,6 +74,7 @@ export function ButtonForm({ action, label, hidden, variant = "outline", confirm
       {Object.entries(hidden).map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />)}
       <Button type="submit" size="sm" variant={variant} disabled={pending}>{pending ? "…" : label}</Button>
       {state.error && <span role="alert" className="text-xs text-red-700">{state.error}</span>}
+      {showOk && state.ok && <span role="status" className="text-xs text-teal">{state.ok}</span>}
     </form>
   );
 }

@@ -4,7 +4,7 @@ import { cancelPayment, checkPayment } from "@tecler/module-pos/payments";
 import { can, loadShop } from "@/lib/session";
 
 export const dynamic = "force-dynamic";
-const STATUS = { no_database: 503, signed_out: 401, no_shop: 403, disabled: 403 } as const;
+const STATUS = { no_database: 503, signed_out: 401, no_shop: 403, disabled: 403, suspended: 403 } as const;
 
 async function shopOr401() {
   const shop = await loadShop();

@@ -41,7 +41,8 @@ function planOverride(): Plan | null {
   return v === "duka" || v === "biashara" || v === "supermarket" ? v : null;
 }
 
-export type ShopProblem = "no_database" | "signed_out" | "no_shop" | "disabled";
+/** "suspended": a TECLER platform admin paused the whole shop. */
+export type ShopProblem = "no_database" | "signed_out" | "no_shop" | "disabled" | "suspended";
 
 /** The signed-in user and their active shop, or why there isn't one. */
 export async function loadShop(): Promise<ShopContext | ShopProblem> {
@@ -59,7 +60,8 @@ export async function loadShop(): Promise<ShopContext | ShopProblem> {
     await db.update(session).set({ activeOrganizationId: orgId }).where(eq(session.id, s.session.id));
   }
   const shopId = orgId;
-  const [org] = await db.select({ name: organization.name }).from(organization).where(eq(organization.id, shopId)).limit(1);
+  const [org] = await db.select({ name: organization.name, suspendedAt: organization.suspendedAt }).from(organization).where(eq(organization.id, shopId)).limit(1);
+  if (org?.suspendedAt) return "suspended";
 
   return withTenant(db, shopId, async (tx): Promise<ShopContext | ShopProblem> => {
     const a = await loadAccess(tx, shopId, s.user.id);
@@ -111,6 +113,11 @@ export async function requireShop(): Promise<ShopContext> {
     redirect(isSuperAdmin(await currentUser()) ? "/admin" : "/onboarding");
   }
   if (shop === "disabled") redirect("/disabled");
+  if (shop === "suspended") {
+    // A platform admin can still reach the admin pages from their own paused test shop.
+    const { currentUser, isSuperAdmin } = await import("./admin");
+    redirect(isSuperAdmin(await currentUser()) ? "/admin?paused=1" : "/suspended");
+  }
   return shop;
 }
 

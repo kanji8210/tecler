@@ -67,6 +67,10 @@ export const organization = pgTable("organization", {
   logo: text("logo"),
   metadata: text("metadata"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  /** Set when a TECLER platform admin pauses the shop; nobody in it can use the back office or tills until it is cleared. */
+  suspendedAt: timestamp("suspended_at", { withTimezone: true }),
+  /** Why it was paused, for the admins (not shown to the shop). */
+  suspendedReason: text("suspended_reason"),
 });
 
 export const member = pgTable(

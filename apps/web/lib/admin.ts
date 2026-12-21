@@ -3,6 +3,7 @@ import { headers } from "next/headers";
 import { notFound, redirect } from "next/navigation";
 import {
   and,
+  auditLog,
   branches,
   desc,
   devices,
@@ -12,9 +13,12 @@ import {
   hasDatabase,
   integrations,
   isNull,
+  ne,
   member,
+  inArray,
   orgSettings,
   organization,
+  platformAudit,
   products,
   sales,
   sql,
@@ -27,7 +31,8 @@ import { getAuth } from "./auth";
  * Super admins run TECLER itself, not a shop. They are listed by email in
  * SUPER_ADMIN_EMAILS (comma separated) and must have confirmed that email, so
  * someone who signs up with an admin's address before them gets nothing.
- * The admin pages only read shops' data; nothing here changes a shop.
+ * The admin pages read shops' data. The only changes they make are pausing a shop and sending
+ * an owner's confirm link again, and each one is written to the platform log.
  */
 export function superAdminEmails(): string[] {
   return (process.env.SUPER_ADMIN_EMAILS ?? "")
@@ -68,7 +73,10 @@ export interface ShopSummary {
   id: string;
   name: string;
   createdAt: Date;
-  owner: { name: string; email: string; verified: boolean } | null;
+  /** When a platform admin paused the shop, if they did. */
+  suspendedAt: Date | null;
+  suspendedReason: string | null;
+  owner: { id: string; name: string; email: string; verified: boolean } | null;
   staff: number;
   branches: number;
   products: number;
@@ -148,7 +156,7 @@ export async function loadShops(now = new Date()): Promise<ShopSummary[]> {
   const db = getDb();
   const orgs = await db.select().from(organization).orderBy(desc(organization.createdAt));
   const members = await db
-    .select({ orgId: member.organizationId, role: member.role, name: user.name, email: user.email, verified: user.emailVerified, joined: member.createdAt })
+    .select({ orgId: member.organizationId, role: member.role, userId: user.id, name: user.name, email: user.email, verified: user.emailVerified, joined: member.createdAt })
     .from(member)
     .innerJoin(user, eq(user.id, member.userId));
   const stats = await mapLimit(orgs, 5, (o) => shopStats(o.id, now));
@@ -159,7 +167,9 @@ export async function loadShops(now = new Date()): Promise<ShopSummary[]> {
       id: o.id,
       name: o.name,
       createdAt: o.createdAt,
-      owner: owner ? { name: owner.name, email: owner.email, verified: owner.verified } : null,
+      suspendedAt: o.suspendedAt ?? null,
+      suspendedReason: o.suspendedReason ?? null,
+      owner: owner ? { id: owner.userId, name: owner.name, email: owner.email, verified: owner.verified } : null,
       staff: people.length,
       ...stats[i]!,
     };
@@ -210,7 +220,7 @@ export async function loadUserTotals(now = new Date()) {
 export interface ShopDetail {
   shop: ShopSummary;
   settings: { kraPin: string | null; legalName: string | null; phone: string | null; email: string | null; address: string | null } | null;
-  people: { name: string; email: string; role: string; verified: boolean; joined: Date }[];
+  people: { id: string; name: string; email: string; role: string; verified: boolean; joined: Date }[];
   branches: { name: string; etimsBranchId: string }[];
   tills: { name: string; platform: string | null; installed: boolean; lastSyncAt: Date | null; pendingSales: number; failedSales: number; revoked: boolean }[];
   days: { day: string; total: number; count: number }[];
@@ -221,7 +231,7 @@ export async function loadShopDetail(orgId: string, now = new Date()): Promise<S
   if (!shop) return null;
   const db = getDb();
   const people = await db
-    .select({ name: user.name, email: user.email, role: member.role, verified: user.emailVerified, joined: member.createdAt })
+    .select({ id: user.id, name: user.name, email: user.email, role: member.role, verified: user.emailVerified, joined: member.createdAt })
     .from(member)
     .innerJoin(user, eq(user.id, member.userId))
     .where(eq(member.organizationId, orgId))
@@ -264,10 +274,149 @@ export async function loadShopDetail(orgId: string, now = new Date()): Promise<S
 }
 
 /** Where a shop is in getting started, for the onboarding column. */
-export function setupStage(s: ShopSummary): { label: string; tone: "ok" | "warn" | "muted" } {
+export function setupStage(s: ShopSummary): { label: string; tone: "ok" | "warn" | "muted" | "bad" } {
+  if (s.suspendedAt) return { label: "Paused", tone: "bad" };
   if (s.salesTodayCount > 0 || (s.lastSaleAt && Date.now() - s.lastSaleAt.getTime() < 7 * DAY)) return { label: "Selling", tone: "ok" };
   if (s.lastSaleAt) return { label: "Gone quiet", tone: "warn" };
   if (s.tills > 0) return { label: "Till set up, no sales", tone: "warn" };
   if (s.products > 0) return { label: "Products added", tone: "muted" };
   return { label: "Just signed up", tone: "muted" };
+}
+
+/** Filters for the shops table. */
+export const SHOP_FILTERS = {
+  all: "All shops",
+  selling: "Selling this week",
+  quiet: "Not selling",
+  unconfirmed: "Owner email not confirmed",
+  stuck: "Tills with stuck sales",
+  paused: "Paused",
+} as const;
+export type ShopFilter = keyof typeof SHOP_FILTERS;
+
+export function filterShops(shops: ShopSummary[], q: string, filter: ShopFilter, now = new Date()): ShopSummary[] {
+  const term = q.trim().toLowerCase();
+  return shops.filter((s) => {
+    if (term && ![s.name, s.owner?.name, s.owner?.email].some((v) => v?.toLowerCase().includes(term))) return false;
+    const selling = Boolean(s.lastSaleAt && now.getTime() - s.lastSaleAt.getTime() < 7 * DAY);
+    switch (filter) {
+      case "selling": return selling;
+      case "quiet": return !selling && !s.suspendedAt;
+      case "unconfirmed": return Boolean(s.owner && !s.owner.verified);
+      case "stuck": return s.tillsWithWaitingSales > 0;
+      case "paused": return Boolean(s.suspendedAt);
+      default: return true;
+    }
+  });
+}
+
+export type AdminAction = "shop.suspend" | "shop.reactivate" | "user.resend_verification";
+
+/** Writes what a platform admin did to the platform log. Outside any shop transaction on purpose. */
+export async function logAdmin(
+  admin: { id: string; email: string },
+  action: AdminAction,
+  target: { orgId?: string | null; userId?: string | null; data?: Record<string, unknown> },
+) {
+  await getDb().insert(platformAudit).values({
+    adminUserId: admin.id,
+    adminEmail: admin.email,
+    action,
+    orgId: target.orgId ?? null,
+    targetUserId: target.userId ?? null,
+    data: target.data ?? null,
+  });
+}
+
+export interface ActivityItem {
+  at: Date;
+  kind: "admin" | "signup" | "shop" | "shop_event";
+  /** One line, in plain words. */
+  text: string;
+  who: string | null;
+  shop: { id: string; name: string } | null;
+}
+
+const ADMIN_TEXT: Record<string, string> = {
+  "shop.suspend": "Paused the shop",
+  "shop.reactivate": "Switched the shop back on",
+  "user.resend_verification": "Sent the confirm-email link again",
+};
+
+/** "sale.refunded" becomes "Sale refunded". */
+export function describeAction(action: string): string {
+  const words = action.replace(/[._]/g, " ").trim();
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}
+
+/** Platform admins' actions, newest first; for one shop when orgId is given. */
+export async function loadAdminLog(orgId?: string, limit = 100) {
+  const db = getDb();
+  const rows = await db
+    .select()
+    .from(platformAudit)
+    .where(orgId ? eq(platformAudit.orgId, orgId) : undefined)
+    .orderBy(desc(platformAudit.at))
+    .limit(limit);
+  return rows.map((r) => ({ ...r, text: ADMIN_TEXT[r.action] ?? describeAction(r.action) }));
+}
+
+/**
+ * Everything that happened on TECLER in the last `days` days: admins' actions, sign-ups,
+ * new shops, and what people did inside each shop (its own audit log, read as that shop).
+ */
+export async function loadPlatformActivity(days = 7, now = new Date()): Promise<ActivityItem[]> {
+  const db = getDb();
+  const since = new Date(now.getTime() - days * DAY);
+  const orgs = await db.select({ id: organization.id, name: organization.name, createdAt: organization.createdAt }).from(organization);
+  const shopOf = new Map(orgs.map((o) => [o.id, { id: o.id, name: o.name }]));
+
+  const adminRows = await db.select().from(platformAudit).where(gte(platformAudit.at, since)).orderBy(desc(platformAudit.at)).limit(200);
+  const signUps = await db
+    .select({ id: user.id, name: user.name, email: user.email, createdAt: user.createdAt })
+    .from(user)
+    .where(gte(user.createdAt, since))
+    .orderBy(desc(user.createdAt))
+    .limit(200);
+  const shopEvents = (
+    await mapLimit(orgs, 5, (o) =>
+      withTenant(db, o.id, (tx) =>
+        tx
+          .select({ at: auditLog.at, action: auditLog.action, userId: auditLog.userId, orgId: auditLog.orgId })
+          .from(auditLog)
+          // "Shop created" already comes from the shop list, with shops made before the audit log.
+          .where(and(gte(auditLog.at, since), ne(auditLog.action, "shop.created")))
+          .orderBy(desc(auditLog.at))
+          .limit(50),
+      ),
+    )
+  ).flat();
+
+  const ids = [...new Set([...shopEvents.map((e) => e.userId), ...adminRows.map((r) => r.targetUserId)].filter((x): x is string => Boolean(x)))];
+  const people = ids.length ? await db.select({ id: user.id, name: user.name, email: user.email }).from(user).where(inArray(user.id, ids)) : [];
+  const personOf = new Map(people.map((p) => [p.id, p]));
+
+  const items: ActivityItem[] = [
+    ...adminRows.map((r) => {
+      const target = r.targetUserId ? personOf.get(r.targetUserId) : null;
+      const reason = r.data && typeof r.data === "object" && "reason" in r.data ? String((r.data as { reason?: unknown }).reason ?? "") : "";
+      return {
+        at: r.at,
+        kind: "admin" as const,
+        text: `${ADMIN_TEXT[r.action] ?? describeAction(r.action)}${target ? ` (${target.email})` : ""}${reason ? `: ${reason}` : ""}`,
+        who: r.adminEmail,
+        shop: r.orgId ? shopOf.get(r.orgId) ?? null : null,
+      };
+    }),
+    ...signUps.map((u) => ({ at: u.createdAt, kind: "signup" as const, text: `Signed up (${u.email})`, who: u.name, shop: null })),
+    ...orgs.filter((o) => o.createdAt >= since).map((o) => ({ at: o.createdAt, kind: "shop" as const, text: "Shop created", who: null, shop: { id: o.id, name: o.name } })),
+    ...shopEvents.map((e) => ({
+      at: e.at,
+      kind: "shop_event" as const,
+      text: describeAction(e.action),
+      who: e.userId ? personOf.get(e.userId)?.name ?? null : null,
+      shop: shopOf.get(e.orgId) ?? null,
+    })),
+  ];
+  return items.sort((a, b) => b.at.getTime() - a.at.getTime()).slice(0, 300);
 }

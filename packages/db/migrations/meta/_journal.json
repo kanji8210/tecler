@@ -169,6 +169,13 @@
       "when": 1797847920452,
       "tag": "0023_app_role",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1797864311518,
+      "tag": "0024_platform_admin",
+      "breakpoints": true
     }
   ]
 }

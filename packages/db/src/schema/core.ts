@@ -63,6 +63,25 @@ export const auditLog = core.table(
   (t) => [index("audit_org_idx").on(t.orgId, t.at)],
 );
 
+/**
+ * What TECLER's platform admins did (suspend a shop, send a link again...). Not per shop, so it has
+ * no row-level security and the shop role cannot read it: only the admin pages, on the owner connection.
+ */
+export const platformAudit = core.table(
+  "platform_audit",
+  {
+    id: bigserial("id", { mode: "number" }).primaryKey(),
+    adminUserId: text("admin_user_id"),
+    adminEmail: text("admin_email").notNull(),
+    action: text("action").notNull(),
+    orgId: text("org_id"),
+    targetUserId: text("target_user_id"),
+    data: jsonb("data"),
+    at: timestamp("at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("platform_audit_at_idx").on(t.at), index("platform_audit_org_idx").on(t.orgId, t.at)],
+);
+
 /** Departments, like Odoo's: a tree (Sales floor > Tills), each with an optional manager. */
 export const departments = core.table(
   "departments",

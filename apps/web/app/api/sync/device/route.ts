@@ -6,7 +6,7 @@ import { can, loadShop } from "@/lib/session";
 
 export const dynamic = "force-dynamic";
 
-const STATUS = { no_database: 503, signed_out: 401, no_shop: 403, disabled: 403 } as const;
+const STATUS = { no_database: 503, signed_out: 401, no_shop: 403, disabled: 403, suspended: 403 } as const;
 
 /**
  * Register this device as a till: { deviceId, name, branchId, platform?, installed?, appVersion? }.
