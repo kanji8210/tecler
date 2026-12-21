@@ -27,6 +27,8 @@ In **Settings → Environment Variables**:
 | `ETIMS_BASE_URL` | `https://etims-api-sbx.kra.go.ke/etims-api` until KRA certifies | All |
 | `MPESA_ENV` | `sandbox` | All |
 | `PUBLIC_APP_URL` | only if M-Pesa and Pesapal should call back to a different address than `BETTER_AUTH_URL` | Production |
+| `RESEND_API_KEY` | API key from [resend.com](https://resend.com), for "confirm your email" and "reset your password". Without it the emails only appear in the function logs | Production (and Preview if you want real emails there) |
+| `EMAIL_FROM` | sender, e.g. `TECLER <hello@your-domain>`, on a domain verified in Resend. Without it Resend's test sender is used, which only delivers to your own Resend account's email | Production |
 
 Leave `TECLER_PLAN_OVERRIDE` unset in production.
 

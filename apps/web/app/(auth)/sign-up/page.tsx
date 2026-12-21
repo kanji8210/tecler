@@ -21,6 +21,8 @@ export default function SignUp() {
       name: String(f.get("name")),
       email: String(f.get("email")),
       password: String(f.get("password")),
+      // Where the "Confirm my email" link lands.
+      callbackURL: "/app",
     });
     setBusy(false);
     if (error) return setError(error.message ?? "Could not create your account");

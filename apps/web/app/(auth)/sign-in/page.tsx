@@ -30,7 +30,12 @@ export default function SignIn() {
       <h1 className="font-display text-2xl font-bold">Sign in</h1>
       <form onSubmit={onSubmit} className="mt-6 flex flex-col gap-4">
         <div className="flex flex-col gap-1.5"><Label htmlFor="email">Email</Label><Input id="email" name="email" type="email" autoComplete="email" required /></div>
-        <div className="flex flex-col gap-1.5"><Label htmlFor="password">Password</Label><Input id="password" name="password" type="password" autoComplete="current-password" required /></div>
+        <div className="flex flex-col gap-1.5">
+          <div className="flex items-baseline justify-between">
+            <Label htmlFor="password">Password</Label>
+            <Link href="/forgot-password" className="text-sm font-semibold text-teal underline">Forgot password?</Link>
+          </div>
+          <Input id="password" name="password" type="password" autoComplete="current-password" required /></div>
         {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
         <Button type="submit" disabled={busy}>{busy ? "Signing in…" : "Sign in"}</Button>
       </form>

@@ -12,6 +12,7 @@ Phase 1, the foundation. What works today:
 
 - **One app for every device.** A Next.js 16 PWA that installs on phones, tablets, laptops and POS terminals.
 - **Offline till** at `/till`. Each device keeps its own database: products, prices and stock come down, sales are saved on the device with a UUID and go up on their own when the internet is back (also from a closed till on Chrome, through Background Sync). Retries are safe. Without a database or sign-in it runs in demo mode. See [docs/offline-sync.md](docs/offline-sync.md).
+- **Email sign-up.** Owners sign up with their email and a password, get a link to confirm their email (a reminder stays on the dashboard until they do), and can reset a forgotten password by email. Emails go through Resend.
 - **Device setup and install** at `/till/setup`: sign in, name the till and its branch, download the products, install the app and keep its data on the device. New shops land here after sign-up.
 - **Tills** in Settings: every registered device with its last sync, sales still waiting on it or turned down, and a way to remove a lost one.
 - **Receipts and scanning at the till.** Receipts print on 58mm or 80mm thermal printers straight from the till, offline too, with reprint. USB and Bluetooth scanners work as keyboards; phones read barcodes with the camera in Chrome. See [docs/hardware.md](docs/hardware.md).

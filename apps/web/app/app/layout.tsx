@@ -4,6 +4,7 @@ import { ROLE_PRESETS } from "@tecler/platform";
 import { Wordmark } from "@/components/wordmark";
 import { SidebarNav, type NavGroup } from "@/components/sidebar-nav";
 import { SignOut } from "@/components/sign-out";
+import { VerifyEmailBanner } from "@/components/verify-email-banner";
 import { registry } from "@/lib/modules";
 import { requireShop } from "@/lib/session";
 
@@ -39,7 +40,10 @@ export default async function BackOfficeLayout({ children }: { children: ReactNo
           <SignOut />
         </div>
       </aside>
-      <main className="min-w-0 flex-1 bg-mist/40 p-4 sm:p-6 lg:p-8">{children}</main>
+      <main className="min-w-0 flex-1 bg-mist/40 p-4 sm:p-6 lg:p-8">
+        {shop.role === "owner" && !shop.emailVerified && <VerifyEmailBanner email={shop.userEmail} />}
+        {children}
+      </main>
     </div>
   );
 }

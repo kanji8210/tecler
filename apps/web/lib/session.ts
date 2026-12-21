@@ -11,6 +11,8 @@ export interface ShopContext {
   userId: string;
   userName: string;
   userEmail: string;
+  /** Whether the person has confirmed their email (owners get a reminder until they do). */
+  emailVerified: boolean;
   orgId: string;
   shopName: string;
   role: Role;
@@ -67,6 +69,7 @@ export async function loadShop(): Promise<ShopContext | ShopProblem> {
       userId: s.user.id,
       userName: s.user.name,
       userEmail: s.user.email,
+      emailVerified: Boolean(s.user.emailVerified),
       orgId: shopId,
       shopName: org?.name ?? "My shop",
       role: a.role,
