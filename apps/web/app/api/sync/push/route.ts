@@ -22,7 +22,10 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export async function POST(req: Request) {
   const shop = await loadShop();
   if (typeof shop === "string") return NextResponse.json({ error: shop }, { status: STATUS[shop] });
-  if (!can(shop, "pos.sell")) return NextResponse.json({ error: "forbidden" }, { status: 403 });
+  // Sales already on the device go up even if the person has since switched to a role
+  // that doesn't sell (say, an owner now working as stock clerk): they were made with their own rights.
+  const seller = shop.actingAs ? { ...shop, access: { role: shop.realRole } } : shop;
+  if (!can(seller, "pos.sell")) return NextResponse.json({ error: "forbidden" }, { status: 403 });
 
   const parsed = syncPushBody.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: "invalid", issues: parsed.error.issues }, { status: 400 });

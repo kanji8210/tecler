@@ -69,6 +69,8 @@ export async function GET(req: Request) {
     stock,
     cashier: shop.userName,
     role: shop.role,
+    realRole: shop.realRole,
+    actingAs: shop.actingAs,
     shopName: shop.shopName,
     /** Which prompt-style payments the till can offer. */
     payments,

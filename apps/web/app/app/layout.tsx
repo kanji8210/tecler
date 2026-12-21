@@ -5,6 +5,7 @@ import { Wordmark } from "@/components/wordmark";
 import { SidebarNav, type NavGroup } from "@/components/sidebar-nav";
 import { SignOut } from "@/components/sign-out";
 import { VerifyEmailBanner } from "@/components/verify-email-banner";
+import { ActingBanner, RoleSwitch } from "@/components/role-switch";
 import { isSuperAdmin } from "@/lib/admin";
 import { registry } from "@/lib/modules";
 import { requireShop } from "@/lib/session";
@@ -38,14 +39,16 @@ export default async function BackOfficeLayout({ children }: { children: ReactNo
             <span aria-hidden="true" className="grid size-9 place-items-center rounded-full bg-amber font-semibold text-teal-deep">{initials}</span>
             <div className="min-w-0">
               <p className="truncate text-sm font-medium">{shop.userName}</p>
-              <p className="text-xs text-white/60">{ROLE_PRESETS[shop.role].label}</p>
+              <p className="text-xs text-white/60">{ROLE_PRESETS[shop.realRole].label}</p>
             </div>
           </div>
+          <RoleSwitch realRole={shop.realRole} actingAs={shop.actingAs} />
           <SignOut />
         </div>
       </aside>
       <main className="min-w-0 flex-1 bg-mist/40 p-4 sm:p-6 lg:p-8">
-        {shop.role === "owner" && !shop.emailVerified && <VerifyEmailBanner email={shop.userEmail} />}
+        {shop.actingAs && <ActingBanner realRole={shop.realRole} actingAs={shop.actingAs} />}
+        {shop.realRole === "owner" && !shop.emailVerified && <VerifyEmailBanner email={shop.userEmail} />}
         {children}
       </main>
     </div>
