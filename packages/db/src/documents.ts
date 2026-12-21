@@ -12,6 +12,7 @@ export const DOC_PREFIX = {
   quotation: "QT",
   supplier_bill: "BILL",
   supplier_payment: "PAY",
+  customer_payment: "RCT",
 } as const;
 export type DocType = keyof typeof DOC_PREFIX;
 

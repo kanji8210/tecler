@@ -6,6 +6,8 @@ import {
 import { ADJUSTMENT_REASONS } from "@tecler/module-inventory";
 import { PAYMENT_METHODS, RETURN_REASONS } from "@tecler/module-procurement";
 import { getSupplierPayment, supplierStatement } from "@tecler/module-procurement/server";
+import { RECEIPT_METHODS } from "@tecler/module-crm";
+import { customerStatement, getCustomerPayment } from "@tecler/module-crm/server";
 import { fmtDate, fmtDateTime } from "./options";
 import { CHARGE_STATUS, PO_STATUS, RETURN_STATUS } from "./labels";
 import { kes } from "./utils";
@@ -39,7 +41,7 @@ export interface Letterhead {
   branch?: string;
 }
 
-export const DOC_KINDS = ["purchase-order", "goods-receipt", "supplier-return", "supplier-payment", "supplier-statement", "stock-adjustment", "staff-charge", "sale"] as const;
+export const DOC_KINDS = ["purchase-order", "goods-receipt", "supplier-return", "supplier-payment", "supplier-statement", "customer-payment", "customer-statement", "stock-adjustment", "staff-charge", "sale"] as const;
 export type DocKind = (typeof DOC_KINDS)[number];
 
 /** Permission needed to open each kind of document. */
@@ -49,6 +51,8 @@ export const DOC_PERMISSION: Record<DocKind, string> = {
   "supplier-return": "procurement.view",
   "supplier-payment": "procurement.payables",
   "supplier-statement": "procurement.payables",
+  "customer-payment": "crm.receivables",
+  "customer-statement": "crm.receivables",
   "stock-adjustment": "inventory.write_off",
   "staff-charge": "inventory.charge_staff",
   sale: "pos.reports",
@@ -80,6 +84,11 @@ async function supplierParty(tx: TenantTx, id: string, label: string) {
   return { label, name: s?.name ?? "Unknown supplier", lines: [s?.address, s?.phone, s?.email, s?.kraPin && `KRA PIN ${s.kraPin}`].filter(Boolean) as string[] };
 }
 
+async function customerParty(tx: TenantTx, id: string, label: string) {
+  const [c] = await tx.select().from(customers).where(eq(customers.id, id)).limit(1);
+  return { label, name: c?.name ?? "Customer", lines: [c?.address, c?.phone && `0${c.phone.slice(3)}`, c?.email, c?.kraPin && `KRA PIN ${c.kraPin}`].filter(Boolean) as string[] };
+}
+
 async function personName(tx: TenantTx, id: string | null) {
   if (!id) return "—";
   const [u] = await tx.select({ name: user.name }).from(user).where(eq(user.id, id)).limit(1);
@@ -96,6 +105,68 @@ export async function loadDocument(
   range: { from?: string; to?: string } = {},
 ): Promise<{ doc: DocModel; head: Letterhead } | null> {
   switch (kind) {
+    case "customer-payment": {
+      const found = await getCustomerPayment(tx, id);
+      if (!found) return null;
+      const { payment: p, invoices } = found;
+      const onAccount = n(p.amount) - invoices.reduce((s, i) => s + n(i.amount), 0);
+      return {
+        head: await letterhead(tx, orgId),
+        doc: {
+          title: p.status === "void" ? "Payment Receipt (VOID)" : "Payment Receipt",
+          number: p.number,
+          date: fmtDate(p.receivedOn),
+          format: "a4",
+          party: await customerParty(tx, p.customerId, "Received from"),
+          meta: [["Paid by", RECEIPT_METHODS[p.method as keyof typeof RECEIPT_METHODS] ?? p.method], ["Reference", p.reference ?? "—"]],
+          columns: [{ key: "inv", label: "Invoice" }, { key: "date", label: "Invoice date" }, { key: "total", label: "Invoice total", align: "right" }, { key: "amount", label: "Paid now", align: "right" }],
+          rows: invoices.map((i) => ({ inv: i.number, date: fmtDate(i.soldAt), total: money(i.total), amount: money(i.amount) })),
+          totals: [...(onAccount > 0.005 ? ([["Kept on your account", kes(onAccount)]] as [string, string][]) : []), ["Amount received", money(p.amount)]],
+          notes: p.note,
+          signatures: ["Received by"],
+          footer: "Thank you for your payment.",
+        },
+      };
+    }
+    case "customer-statement": {
+      const st = await customerStatement(tx, id, range).catch(() => null);
+      if (!st) return null;
+      const a = st.ageing;
+      return {
+        head: await letterhead(tx, orgId),
+        doc: {
+          title: "Statement of Account",
+          number: st.customer.name,
+          date: `${fmtDate(st.from)} to ${fmtDate(st.to)}`,
+          format: "a4",
+          party: await customerParty(tx, st.customer.id, "Customer"),
+          meta: [["Payment terms", `${st.customer.paymentTermsDays} days`], ["Opening balance", kes(st.opening)]],
+          columns: [{ key: "date", label: "Date" }, { key: "doc", label: "Document" }, { key: "detail", label: "Details" }, { key: "charge", label: "Invoiced", align: "right" }, { key: "paid", label: "Paid", align: "right" }, { key: "balance", label: "Balance", align: "right" }],
+          rows: st.entries.map((e) => ({
+            date: fmtDate(e.date),
+            doc: `${e.kind === "invoice" ? "Invoice" : "Payment"} ${e.number}`,
+            detail: e.kind === "payment" ? e.detail.replace(/^(\w+)/, (m) => RECEIPT_METHODS[m as keyof typeof RECEIPT_METHODS] ?? m) : e.detail.replace(/^Due (.+)$/, (_m, d: string) => `Due ${fmtDate(d)}`),
+            charge: e.amount > 0 ? kes(e.amount) : "",
+            paid: e.amount < 0 ? kes(-e.amount) : "",
+            balance: kes(e.balance),
+          })),
+          totals: [
+            ...(a
+              ? ([
+                  ["Not yet due", kes(a.notDue)],
+                  ["1–30 days overdue", kes(a.days1to30)],
+                  ["31–60 days overdue", kes(a.days31to60)],
+                  ["Over 60 days overdue", kes(a.days61to90 + a.over90)],
+                ] as [string, string][])
+              : []),
+            ["Balance due", kes(st.closing)],
+          ],
+          notes: "A negative balance means you have paid ahead. Please tell us of any difference within 14 days.",
+          signatures: [],
+          footer: null,
+        },
+      };
+    }
     case "supplier-payment": {
       const found = await getSupplierPayment(tx, id);
       if (!found) return null;
@@ -275,7 +346,10 @@ export async function loadDocument(
       if (!s) return null;
       const lines = await tx.select().from(saleLines).where(eq(saleLines.saleId, id)).orderBy(saleLines.lineNo);
       const pays = await tx.select().from(payments).where(eq(payments.saleId, id));
-      const [cust] = s.buyerPin ? await tx.select().from(customers).where(and(eq(customers.kraPin, s.buyerPin), eq(customers.active, true))).limit(1) : [];
+      const [cust] = s.customerId
+        ? await tx.select().from(customers).where(eq(customers.id, s.customerId)).limit(1)
+        : s.buyerPin ? await tx.select().from(customers).where(and(eq(customers.kraPin, s.buyerPin), eq(customers.active, true))).limit(1) : [];
+      const owedNow = n(s.onAccount) - n(s.paidOnAccount);
       const head = await letterhead(tx, orgId, s.branchId);
       const kind = as === "invoice" || as === "delivery" ? as : "receipt";
       const isCredit = s.status === "credit_note";
@@ -309,6 +383,9 @@ export async function loadDocument(
           meta: [
             ["Paid by", pays.map((p) => `${p.method.toUpperCase()} ${money(p.amount)}${p.providerRef ? ` (${p.providerRef})` : ""}`).join(", ") || "—"],
             ["KRA eTIMS", s.etimsStatus === "signed" ? `Signed${etims?.sdcId ? ` · ${etims.sdcId}` : ""}` : s.etimsStatus === "pending" ? "Pending signature" : s.etimsStatus],
+            ...(n(s.onAccount) > 0 && kind === "invoice"
+              ? ([["Due date", fmtDate(s.dueDate)], ["Amount due", owedNow > 0.005 ? kes(owedNow) : "Paid in full"]] as [string, string][])
+              : []),
           ],
           columns: [{ key: "item", label: "Item" }, { key: "qty", label: "Qty", align: "right" }, { key: "price", label: "Price", align: "right" }, { key: "amount", label: "Amount", align: "right" }],
           rows: lines.map((l) => ({ item: `${l.name} (${l.taxType})`, qty: qty(l.quantity), price: money(l.unitPrice), amount: money(l.total) })),

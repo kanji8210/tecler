@@ -10,15 +10,22 @@
     "./server": "./src/server.ts"
   },
   "scripts": {
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
   },
   "dependencies": {
+    "@tecler/core": "workspace:*",
     "@tecler/db": "workspace:*",
+    "@tecler/module-pos": "workspace:*",
     "@tecler/platform": "workspace:*",
     "zod": "^4.1.0"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "^0.6.0",
+    "@tecler/module-inventory": "workspace:*",
     "@types/node": "^22.20.8",
-    "typescript": "^5.9.0"
+    "drizzle-orm": "^0.45.0",
+    "typescript": "^5.9.0",
+    "vitest": "^2.1.0"
   }
 }

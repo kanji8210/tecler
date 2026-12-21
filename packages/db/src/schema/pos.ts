@@ -1,6 +1,6 @@
 /** POS module: sales, lines, payments and gapless eTIMS invoice counters. */
-import { char, index, integer, jsonb, numeric, pgSchema, primaryKey, text, timestamp, uuid } from "drizzle-orm/pg-core";
-import { branches } from "./core";
+import { char, date, index, integer, jsonb, numeric, pgSchema, primaryKey, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import { branches, customers } from "./core";
 import { products, sections } from "./inventory";
 
 export const pos = pgSchema("pos");
@@ -29,9 +29,18 @@ export const sales = pos.table(
     etimsStatus: etimsStatus("etims_status").notNull().default("pending"),
     etimsInvoiceNo: integer("etims_invoice_no"),
     etimsReceipt: jsonb("etims_receipt"),
+    /** The customer whose account this sale is on (invoices on credit). */
+    customerId: uuid("customer_id").references(() => customers.id),
+    /** When an amount left on the customer's account is due. */
+    dueDate: date("due_date", { mode: "string" }),
+    /** Part of the total put on the customer's account rather than paid at once. */
+    onAccount: numeric("on_account", { precision: 14, scale: 2 }).notNull().default("0"),
+    /** How much of `on_account` the customer has since paid. */
+    paidOnAccount: numeric("paid_on_account", { precision: 14, scale: 2 }).notNull().default("0"),
   },
   (t) => [
     index("sales_org_sold_idx").on(t.orgId, t.soldAt),
+    index("sales_customer_due_idx").on(t.customerId, t.dueDate),
     index("sales_org_cashier_sold_idx").on(t.orgId, t.cashierId, t.soldAt),
     index("sales_etims_pending_idx").on(t.etimsStatus, t.orgId),
   ],
