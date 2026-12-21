@@ -19,7 +19,6 @@ beforeAll(async () => {
   await migrate(db, { migrationsFolder });
   await db.execute(sql`insert into "organization"(id, name, slug) values (${ORG}, 'Githurai Wholesalers', 'githurai')`);
   await client.exec(`
-    create role tecler_app;
     grant usage on schema core, inventory, pos to tecler_app;
     grant select, insert, update, delete on all tables in schema core, inventory, pos to tecler_app;
     grant usage on all sequences in schema core, inventory, pos to tecler_app;

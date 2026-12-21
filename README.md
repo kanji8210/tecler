@@ -49,7 +49,7 @@ pnpm test                             # unit and database tests (database tests 
 
 Without `DATABASE_URL` the app still builds and runs: the back office shows a setup page and the till runs in demo mode.
 
-See [docs/database.md](docs/database.md) for the database role setup.
+See [docs/database.md](docs/database.md) for the database role setup, and [docs/deploy-vercel.md](docs/deploy-vercel.md) to deploy on Vercel with its Postgres database.
 
 ## Layout
 
@@ -74,6 +74,7 @@ packages/payments   Payment gateway interface and M-Pesa adapter
 - [Architecture](docs/architecture.md)
 - [Offline tills and sync](docs/offline-sync.md)
 - [Database and security](docs/database.md)
+- [Deploying on Vercel](docs/deploy-vercel.md)
 - [Analytics and forecasting](docs/analytics.md)
 - [Running a whole shop: coverage and gaps](docs/shop-management.md)
 - [Conception documents](docs/conception/README.md)

@@ -26,7 +26,6 @@ beforeAll(async () => {
     ('u_wanjiku', 'Wanjiku', 'wanjiku@example.com', true, now(), now()),
     ('u_otieno', 'Otieno', 'otieno@example.com', true, now(), now())`);
   await client.exec(`
-    create role tecler_app;
     grant usage on schema core, inventory, pos to tecler_app;
     grant select, insert, update, delete on all tables in schema public, core, inventory, pos to tecler_app;
     grant usage on all sequences in schema core, inventory, pos to tecler_app;
