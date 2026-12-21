@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input, Label } from "@/components/ui/input";
 import { authClient } from "@/lib/auth-client";
+import { explainAuthError, safeAuth } from "@/lib/auth-errors";
 
 export default function SignUp() {
   const router = useRouter();
@@ -17,15 +18,15 @@ export default function SignUp() {
     const f = new FormData(e.currentTarget);
     setBusy(true);
     setError("");
-    const { error } = await authClient.signUp.email({
+    const { error } = await safeAuth(authClient.signUp.email({
       name: String(f.get("name")),
       email: String(f.get("email")),
       password: String(f.get("password")),
       // Where the "Confirm my email" link lands.
       callbackURL: "/app",
-    });
+    }));
     setBusy(false);
-    if (error) return setError(error.message ?? "Could not create your account");
+    if (error) return setError(explainAuthError(error, "Could not create your account. Try again."));
     router.push("/onboarding");
   }
 
@@ -36,7 +37,7 @@ export default function SignUp() {
       <form onSubmit={onSubmit} className="mt-6 flex flex-col gap-4">
         <div className="flex flex-col gap-1.5"><Label htmlFor="name">Your name</Label><Input id="name" name="name" autoComplete="name" required /></div>
         <div className="flex flex-col gap-1.5"><Label htmlFor="email">Email</Label><Input id="email" name="email" type="email" autoComplete="email" required /></div>
-        <div className="flex flex-col gap-1.5"><Label htmlFor="password">Password</Label><Input id="password" name="password" type="password" minLength={8} autoComplete="new-password" required /></div>
+        <div className="flex flex-col gap-1.5"><Label htmlFor="password">Password</Label><Input id="password" name="password" type="password" minLength={8} maxLength={128} autoComplete="new-password" aria-describedby="password-hint" required /><p id="password-hint" className="text-xs text-muted">At least 8 characters.</p></div>
         {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
         <Button type="submit" disabled={busy}>{busy ? "Creating…" : "Continue"}</Button>
       </form>

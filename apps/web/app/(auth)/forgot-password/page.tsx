@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input, Label } from "@/components/ui/input";
 import { authClient } from "@/lib/auth-client";
+import { explainAuthError, safeAuth } from "@/lib/auth-errors";
 
 export default function ForgotPassword() {
   const [sentTo, setSentTo] = useState("");
@@ -16,9 +17,9 @@ export default function ForgotPassword() {
     const email = String(new FormData(e.currentTarget).get("email")).trim();
     setBusy(true);
     setError("");
-    const { error } = await authClient.requestPasswordReset({ email, redirectTo: "/reset-password" });
+    const { error } = await safeAuth(authClient.requestPasswordReset({ email, redirectTo: "/reset-password" }));
     setBusy(false);
-    if (error) return setError(error.message ?? "Could not send the email. Try again in a minute.");
+    if (error) return setError(explainAuthError(error, "Could not send the email. Try again in a minute."));
     // Same answer whether or not the email has an account, so nobody can use this page to check.
     setSentTo(email);
   }
