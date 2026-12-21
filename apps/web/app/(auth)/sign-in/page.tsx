@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input, Label } from "@/components/ui/input";
 import { authClient } from "@/lib/auth-client";
+import { explainAuthError, safeAuth } from "@/lib/auth-errors";
 
 export default function SignIn() {
   const router = useRouter();
@@ -17,9 +18,9 @@ export default function SignIn() {
     const f = new FormData(e.currentTarget);
     setBusy(true);
     setError("");
-    const { error } = await authClient.signIn.email({ email: String(f.get("email")), password: String(f.get("password")) });
+    const { error } = await safeAuth(authClient.signIn.email({ email: String(f.get("email")), password: String(f.get("password")) }));
     setBusy(false);
-    if (error) return setError(error.message ?? "Could not sign in");
+    if (error) return setError(explainAuthError(error, "Could not sign in. Try again."));
     // A till whose sign-in expired sends people back to it.
     const next = new URLSearchParams(window.location.search).get("next");
     router.push(next && /^\/[a-z~]/i.test(next) && !next.startsWith("//") ? next : "/app");

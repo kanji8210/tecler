@@ -6,6 +6,7 @@ import { Card } from "@/components/ui/card";
 import { Input, Label } from "@/components/ui/input";
 import { Wordmark } from "@/components/wordmark";
 import { authClient } from "@/lib/auth-client";
+import { explainAuthError, safeAuth } from "@/lib/auth-errors";
 
 const slugify = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "").slice(0, 40) + "-" + Math.random().toString(36).slice(2, 6);
 
@@ -19,10 +20,10 @@ export default function Onboarding() {
     const name = String(new FormData(e.currentTarget).get("shop"));
     setBusy(true);
     setError("");
-    const { data, error } = await authClient.organization.create({ name, slug: slugify(name) });
+    const { data, error } = await safeAuth(authClient.organization.create({ name, slug: slugify(name) }));
     if (error || !data) {
       setBusy(false);
-      return setError(error?.message ?? "Could not create your shop");
+      return setError(explainAuthError(error, "Could not create your shop. Try again."));
     }
     await authClient.organization.setActive({ organizationId: data.id });
     // Next: set this device up as a till (sync, install, offline). It links on to the back office.
