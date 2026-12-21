@@ -5,7 +5,7 @@ import { publicBaseUrl } from "@/lib/payments";
 import { can, loadShop } from "@/lib/session";
 
 export const dynamic = "force-dynamic";
-const STATUS = { no_database: 503, signed_out: 401, no_shop: 403, disabled: 403 } as const;
+const STATUS = { no_database: 503, signed_out: 401, no_shop: 403, disabled: 403, suspended: 403 } as const;
 
 /** The till starts an M-Pesa prompt or a Pesapal payment page. */
 export async function POST(req: Request) {

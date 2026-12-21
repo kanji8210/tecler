@@ -4,7 +4,9 @@ import type { Metadata } from "next";
 import { Check, X } from "lucide-react";
 import { Stat } from "@/app/app/_dashboards/shared";
 import { Card } from "@/components/ui/card";
-import { loadShopDetail, setupStage } from "@/lib/admin";
+import { ActionForm, ButtonForm, Field } from "@/components/form-kit";
+import { loadAdminLog, loadShopDetail, setupStage } from "@/lib/admin";
+import { reactivateShopAction, resendVerificationAction, suspendShopAction } from "../../actions";
 import { kes } from "@/lib/utils";
 
 export const metadata: Metadata = { title: "Shop · Platform admin" };
@@ -27,7 +29,7 @@ function Item({ done, children }: { done: boolean; children: React.ReactNode }) 
 export default async function AdminShop({ params }: { params: Promise<{ shopId: string }> }) {
   const { shopId } = await params;
   const now = new Date();
-  const detail = await loadShopDetail(shopId, now);
+  const [detail, adminLog] = await Promise.all([loadShopDetail(shopId, now), loadAdminLog(shopId, 20)]);
   if (!detail) notFound();
   const { shop, settings, people, branches, tills, days } = detail;
   const stage = setupStage(shop);
@@ -47,6 +49,22 @@ export default async function AdminShop({ params }: { params: Promise<{ shopId: 
           {shop.owner ? ` · owner ${shop.owner.name}, ${shop.owner.email}` : ""}
         </p>
       </div>
+
+      {shop.suspendedAt && (
+        <div role="status" className="flex flex-col gap-3 rounded-2xl border border-red-300 bg-red-50 p-4 sm:flex-row sm:items-center sm:justify-between">
+          <p className="text-sm">
+            <span className="font-semibold">Paused since {when(shop.suspendedAt)}.</span> Nobody in this shop can use the back office or send
+            sales from a till. {shop.suspendedReason ? `Reason: ${shop.suspendedReason}` : ""}
+          </p>
+          <ButtonForm
+            action={reactivateShopAction}
+            label="Switch the shop back on"
+            variant="primary"
+            hidden={{ shopId: shop.id }}
+            confirm={`Switch ${shop.name} back on? Its people can sign in and its tills send their waiting sales again.`}
+          />
+        </div>
+      )}
 
       <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <Stat label="Sales today" value={kes(shop.salesToday)} note={`${shop.salesTodayCount} sales`} />
@@ -89,12 +107,15 @@ export default async function AdminShop({ params }: { params: Promise<{ shopId: 
           <h2 className="font-display text-lg font-bold">People</h2>
           <ul className="mt-3 divide-y divide-line text-sm">
             {people.map((p) => (
-              <li key={p.email} className="flex items-center justify-between gap-2 py-2">
+              <li key={p.id} className="flex items-center justify-between gap-2 py-2">
                 <div>
                   <p className="font-medium">{p.name}</p>
                   <p className="text-xs text-muted">{p.email}{p.verified ? "" : " · email not confirmed"}</p>
                 </div>
-                <span className="text-muted">{ROLE[p.role] ?? p.role}</span>
+                <div className="flex items-center gap-3">
+                  {!p.verified && <ButtonForm action={resendVerificationAction} label="Send link again" hidden={{ userId: p.id, shopId: shop.id }} showOk />}
+                  <span className="text-muted">{ROLE[p.role] ?? p.role}</span>
+                </div>
               </li>
             ))}
           </ul>
@@ -136,6 +157,42 @@ export default async function AdminShop({ params }: { params: Promise<{ shopId: 
           <div><dt className="text-muted">Branches</dt><dd>{branches.map((b) => b.name).join(", ")}</dd></div>
         </dl>
       </Card>
+
+      <div className="grid gap-6 lg:grid-cols-2">
+        <Card>
+          <h2 className="font-display text-lg font-bold">Pause this shop</h2>
+          {shop.suspendedAt ? (
+            <p className="mt-2 text-sm text-muted">It&apos;s paused. Use the button at the top of the page to switch it back on.</p>
+          ) : (
+            <>
+              <p className="mt-2 text-sm text-muted">
+                Its people are signed out of the back office and its tills stop sending sales until you switch it back on. Nothing is
+                deleted, and sales made on a till stay saved there. Use it for unpaid accounts, abuse or test shops you no longer need.
+              </p>
+              <ActionForm action={suspendShopAction} submit="Pause shop" pendingLabel="Pausing…" className="mt-4 sm:grid-cols-[1fr_auto] lg:grid-cols-[1fr_auto]">
+                <input type="hidden" name="shopId" value={shop.id} />
+                <Field label="Why (only admins see this)" name="reason" required minLength={3} maxLength={500} placeholder="e.g. Test shop, not in use" />
+              </ActionForm>
+            </>
+          )}
+        </Card>
+
+        <Card>
+          <h2 className="font-display text-lg font-bold">What admins did here</h2>
+          {adminLog.length === 0 ? (
+            <p className="mt-3 text-sm text-muted">Nothing yet.</p>
+          ) : (
+            <ul className="mt-3 divide-y divide-line text-sm">
+              {adminLog.map((r) => (
+                <li key={r.id} className="py-2">
+                  <p>{r.text}{r.data && typeof r.data === "object" && "reason" in r.data && r.data.reason ? `: ${String(r.data.reason)}` : ""}</p>
+                  <p className="text-xs text-muted">{r.adminEmail} · {when(r.at)}</p>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Card>
+      </div>
     </div>
   );
 }

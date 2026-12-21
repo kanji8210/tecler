@@ -18,7 +18,7 @@ const BATCH = 100;
 const CHANNEL = "tecler-sync";
 const LOCK = "tecler-sync";
 
-export type AuthState = "ok" | "expired" | "revoked" | "denied" | "none";
+export type AuthState = "ok" | "expired" | "revoked" | "denied" | "suspended" | "none";
 
 export interface SyncState {
   syncing: boolean;
@@ -137,6 +137,7 @@ async function setAuth(auth: AuthState) {
 function authFrom(status: number, body: { error?: string } | null): AuthState | null {
   if (status === 401) return "expired";
   if (status === 403 && body?.error === "revoked") return "revoked";
+  if (status === 403 && body?.error === "suspended") return "suspended";
   if (status === 403) return "denied";
   return null;
 }

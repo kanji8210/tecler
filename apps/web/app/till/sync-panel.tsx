@@ -31,6 +31,9 @@ export function SyncBanner({ state, online, live }: { state: SyncState; online: 
     text = <>This device was removed from the shop, so it can't send sales or get price changes. Ask the owner to allow it again under Settings, Tills.</>;
   } else if (state.auth === "expired") {
     text = <>You've been signed out. Keep selling; <Link href="/sign-in?next=/till" className="font-semibold underline">sign in again</Link> when you're online to send sales.{waiting}</>;
+  } else if (state.auth === "suspended") {
+    tone = "bg-red-100 text-red-900";
+    text = <>TECLER has paused this shop, so sales can&apos;t be sent for now. Sales you make stay saved on this device and go through once the shop is back on. The owner should contact TECLER.{waiting}</>;
   } else if (state.auth === "denied") {
     tone = "bg-red-100 text-red-900";
     text = <>This account can no longer use the till. Ask the owner to check your access.</>;

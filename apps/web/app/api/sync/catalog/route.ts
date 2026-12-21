@@ -9,7 +9,7 @@ import { can, loadShop } from "@/lib/session";
 
 export const dynamic = "force-dynamic";
 
-const STATUS = { no_database: 503, signed_out: 401, no_shop: 403, disabled: 403 } as const;
+const STATUS = { no_database: 503, signed_out: 401, no_shop: 403, disabled: 403, suspended: 403 } as const;
 
 /**
  * Everything a till needs to sell offline: branch, products, prices, stock and

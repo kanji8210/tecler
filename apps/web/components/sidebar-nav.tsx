@@ -13,14 +13,15 @@ export interface NavGroup {
   items: { label: string; href: string; icon: string }[];
 }
 
-export function SidebarNav({ groups }: { groups: NavGroup[] }) {
+/** `home` only lights up on its own page, not on every page under it. */
+export function SidebarNav({ groups, home = "/app", label = "Main" }: { groups: NavGroup[]; home?: string; label?: string }) {
   const path = usePathname();
-  const matches = (href: string) => (href === "/app" ? path === "/app" : path === href || path.startsWith(`${href}/`));
+  const matches = (href: string) => (href === home ? path === home : path === href || path.startsWith(`${href}/`));
   // The most specific matching item wins, so /app/analytics/reorder lights up Reorder only.
   const best = groups.flatMap((g) => g.items.map((i) => i.href)).filter(matches).sort((a, b) => b.length - a.length)[0];
   const isActive = (href: string) => href === best;
   return (
-    <nav aria-label="Main" className="flex flex-col gap-5">
+    <nav aria-label={label} className="flex flex-col gap-5">
       {groups.map((g) => (
         <div key={g.label} className="flex flex-col gap-1">
           <p className="px-3 text-[11px] font-semibold uppercase tracking-wider text-white/50">{g.label}</p>
