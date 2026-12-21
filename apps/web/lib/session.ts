@@ -11,6 +11,8 @@ export interface ShopContext {
   userId: string;
   userName: string;
   userEmail: string;
+  /** Whether the person has confirmed their email (owners get a reminder until they do). */
+  emailVerified: boolean;
   orgId: string;
   shopName: string;
   role: Role;
@@ -67,6 +69,7 @@ export async function loadShop(): Promise<ShopContext | ShopProblem> {
       userId: s.user.id,
       userName: s.user.name,
       userEmail: s.user.email,
+      emailVerified: Boolean(s.user.emailVerified),
       orgId: shopId,
       shopName: org?.name ?? "My shop",
       role: a.role,
@@ -87,7 +90,11 @@ export async function requireShop(): Promise<ShopContext> {
   const shop = await loadShop();
   if (shop === "no_database") redirect("/setup");
   if (shop === "signed_out") redirect("/sign-in");
-  if (shop === "no_shop") redirect("/onboarding");
+  if (shop === "no_shop") {
+    // A platform admin without a shop of their own lands on the admin dashboard.
+    const { currentUser, isSuperAdmin } = await import("./admin");
+    redirect(isSuperAdmin(await currentUser()) ? "/admin" : "/onboarding");
+  }
   if (shop === "disabled") redirect("/disabled");
   return shop;
 }
