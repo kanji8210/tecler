@@ -21,6 +21,6 @@ function explainFailedCall(e: unknown): string {
     return `The server had a problem. Nothing is wrong with what you typed. Try again in a minute; if it keeps happening, tell TECLER support and give them reference ${digest}.`;
   }
   return navigator.onLine
-    ? "Couldn't reach TECLER. Check your internet connection, then check the product list before you try again, in case it was saved."
+    ? "Couldn't reach TECLER. Check your internet connection, then check the list before you try again, in case it was saved."
     : "You're offline, so this wasn't saved. Connect to the internet and try again.";
 }
