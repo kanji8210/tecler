@@ -1,7 +1,8 @@
 "use client";
-import { useActionState, type ReactNode } from "react";
+import { startTransition, useActionState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Input, Label } from "@/components/ui/input";
+import { reportFailedCall } from "@/lib/action-errors";
 import { cn } from "@/lib/utils";
 
 export interface ActionState { error?: string; ok?: string }
@@ -9,7 +10,7 @@ export type FormAction = (state: ActionState, form: FormData) => Promise<ActionS
 
 export const selectClass = "min-h-11 w-full rounded-lg border border-line bg-white px-3 text-sm";
 
-/** A server-action form with an error and success line, laid out as a grid. */
+/** A server-action form with an error and success line, laid out as a grid. A failed save keeps what was typed. */
 export function ActionForm({ action, submit, pendingLabel = "Saving…", children, className, resetOnOk = true }: {
   action: FormAction;
   submit: string;
@@ -18,9 +19,26 @@ export function ActionForm({ action, submit, pendingLabel = "Saving…", childre
   className?: string;
   resetOnOk?: boolean;
 }) {
-  const [state, formAction, pending] = useActionState(action, {});
+  // `saves` goes up with each success and remounts the form empty; an error leaves it as it is.
+  const [{ state, saves }, formAction, pending] = useActionState(
+    async (prev: { state: ActionState; saves: number }, form: FormData) => {
+      const next = await reportFailedCall(action)(prev.state, form);
+      return { state: next, saves: prev.saves + (next.ok ? 1 : 0) };
+    },
+    { state: {}, saves: 0 },
+  );
   return (
-    <form action={formAction} key={resetOnOk && state.ok ? state.ok + Math.random() : "form"} className={cn("grid items-end gap-4 sm:grid-cols-2 lg:grid-cols-4", className)}>
+    <form
+      action={formAction}
+      // React empties a form after its action runs, even when it failed. Submitting by hand avoids that.
+      onSubmit={(e) => {
+        e.preventDefault();
+        const data = new FormData(e.currentTarget);
+        startTransition(() => formAction(data));
+      }}
+      key={resetOnOk ? saves : "form"}
+      className={cn("grid items-end gap-4 sm:grid-cols-2 lg:grid-cols-4", className)}
+    >
       {children}
       <div className="flex items-end"><Button type="submit" disabled={pending} className="w-full">{pending ? pendingLabel : submit}</Button></div>
       {state.error && <p role="alert" className="col-span-full text-sm text-red-700">{state.error}</p>}

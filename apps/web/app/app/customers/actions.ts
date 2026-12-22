@@ -1,12 +1,13 @@
 "use server";
 import { revalidatePath } from "next/cache";
 import { ZodError } from "zod";
-import { getDb, withTenant } from "@tecler/db";
+import { dbFault, getDb, isConnectionFault, withTenant } from "@tecler/db";
 import { audit } from "@tecler/module-settings/server";
 import {
-  CrmError, applyCustomerPaymentOnAccount, createCustomer, createCustomerInvoice, recordCustomerPayment, voidCustomerPayment,
+  CrmError, applyCustomerPaymentOnAccount, createCustomer, createCustomerInvoice, isDuplicatePhone, recordCustomerPayment, voidCustomerPayment,
 } from "@tecler/module-crm/server";
 import type { ActionState } from "@/components/form-kit";
+import { serverFault } from "@/lib/server-fault";
 import { readLines } from "@/lib/options";
 import { can, requirePermission } from "@/lib/session";
 
@@ -27,10 +28,11 @@ export async function addCustomerAction(_: ActionState, form: FormData): Promise
     revalidatePath("/app/customers");
     return { ok: `${c.name} registered.` };
   } catch (e) {
-    if (e instanceof ZodError) return { error: e.issues[0]!.message };
-    if (e instanceof Error && e.message.includes("customers_org_phone_uq")) return { error: "A customer with that phone is already registered." };
-    console.error(e);
-    return { error: "Could not register the customer." };
+    if (e instanceof ZodError) return { error: `Customer not registered. ${[...new Set(e.issues.map((i) => i.message))].join(" ")}` };
+    if (e instanceof CrmError) return { error: `Customer not registered. ${e.message}` };
+    if (isDuplicatePhone(e)) return { error: "Customer not registered. That phone number is already registered to another customer." };
+    if (isConnectionFault(dbFault(e))) return { error: "TECLER couldn't reach its database. Nothing is wrong with what you typed. Wait a minute and check the customer list before you try again." };
+    return { error: serverFault(e, "addCustomer") };
   }
 }
 

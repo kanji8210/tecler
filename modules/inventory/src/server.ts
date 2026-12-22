@@ -3,6 +3,7 @@ import {
   allocateDocNo, and, asc, desc, eq, events, inArray, products, sections, sql, staffCharges, stockAdjustmentLines, stockAdjustments, stockMovements, user, type TenantTx,
 } from "@tecler/db";
 import { ADJUSTMENT_REASONS, STARTER_SECTIONS, adjustmentInput, productInput, sectionName, type AdjustmentInput, type ChargeStatus, type ProductInput } from "./index";
+import { ProductError, duplicateBarcode } from "./errors";
 
 
 export type MovementKind = (typeof stockMovements.$inferInsert)["kind"];
@@ -10,12 +11,17 @@ export type MovementKind = (typeof stockMovements.$inferInsert)["kind"];
 export async function createProduct(tx: TenantTx, orgId: string, input: ProductInput) {
   const p = productInput.parse(input);
   if (p.sectionId) await ensureSection(tx, p.sectionId);
+  if (p.barcode) {
+    // Look first, so the message can name the product that has it. The unique index still guards races.
+    const [taken] = await tx.select({ name: products.name }).from(products).where(eq(products.barcode, p.barcode)).limit(1);
+    if (taken) throw duplicateBarcode(p.barcode, taken.name);
+  }
   const [row] = await tx
     .insert(products)
     .values({
       orgId,
       name: p.name,
-      barcode: p.barcode ?? null,
+      barcode: p.barcode || null,
       itemCode: p.itemCode ?? null,
       classCode: p.classCode ?? null,
       taxType: p.taxType,
@@ -37,7 +43,7 @@ export async function createProduct(tx: TenantTx, orgId: string, input: ProductI
  */
 async function ensureSection(tx: TenantTx, id: string) {
   const [row] = await tx.select({ id: sections.id }).from(sections).where(eq(sections.id, id)).limit(1);
-  if (!row) throw new Error("That section doesn't exist.");
+  if (!row) throw new ProductError("That section doesn't exist any more. Refresh the page and choose another.", "sectionId");
 }
 
 export interface SectionRow { id: string; name: string; active: boolean; sortOrder: number; products: number }

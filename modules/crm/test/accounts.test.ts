@@ -3,12 +3,13 @@ import { drizzle } from "drizzle-orm/pglite";
 import { migrate } from "drizzle-orm/pglite/migrator";
 import { fileURLToPath } from "node:url";
 import { beforeAll, describe, expect, it } from "vitest";
-import { branches, customerPayments, eq, payments, sales, schema, sql, withTenant } from "@tecler/db";
+import { branches, customerPayments, customers, eq, payments, sales, schema, sql, withTenant } from "@tecler/db";
 import { createProduct, recordMovement, stockLevels } from "@tecler/module-inventory/server";
 import {
-  applyCustomerPaymentOnAccount, createCustomer, createCustomerInvoice, customerBalance, customerStatement, listCustomerInvoices,
+  applyCustomerPaymentOnAccount, createCustomer, createCustomerInvoice, customerBalance, customerStatement, isDuplicatePhone, listCustomerInvoices,
   receivablesAgeing, recordCustomerPayment, voidCustomerPayment,
 } from "../src/server";
+import { customerInput } from "../src/index";
 
 const migrationsFolder = fileURLToPath(new URL("../../../packages/db/migrations", import.meta.url));
 
@@ -39,6 +40,31 @@ beforeAll(async () => {
     branchId = b!.id;
     sugar = (await createProduct(tx, "org_a", { name: "Sugar 2kg", taxType: "B", unit: "pc", unitPrice: 349, costPrice: 300 })).id;
     await recordMovement(tx, { orgId: "org_a", branchId, productId: sugar, kind: "opening", quantity: 100 });
+  });
+});
+
+describe("registering a customer", () => {
+  it("says who already has the phone number, however it was typed", async () => {
+    await run((tx) => createCustomer(tx, "org_a", { name: "Jane Wambui", phone: "0712 345 678" }));
+    await expect(run((tx) => createCustomer(tx, "org_a", { name: "Copy", phone: "+254712345678" }))).rejects.toThrow("0712 345 678 is already registered to “Jane Wambui”");
+    // Another shop can register the same person.
+    await withTenant(db, "org_b", (tx) => createCustomer(tx, "org_b", { name: "Jane", phone: "0712345678" }));
+  });
+
+  it("recognises the database's own refusal", async () => {
+    const e = await run((tx) => tx.insert(customers).values({ orgId: "org_a", name: "Race", phone: "254712345678" })).then(() => null, (e: unknown) => e);
+    expect(isDuplicatePhone(e)).toBe(true);
+    expect(isDuplicatePhone(new Error("customers_org_phone_uq"))).toBe(false);
+  });
+
+  it("gives each wrong field its own reason and treats blanks as not given", () => {
+    const r = customerInput.safeParse({ name: "", phone: "12", email: "jane@", kraPin: "123", paymentTermsDays: 400 });
+    expect(r.error?.issues.map((i) => i.message)).toEqual([
+      "Enter the customer's name.", "Phone should look like 0712 345 678.", "That email address doesn't look right. Check it for typos.",
+      "KRA PIN should look like A001234567Z.", "Days to pay must be a whole number from 0 to 365.",
+    ]);
+    expect(customerInput.parse({ name: "Ali", phone: " ", email: " ", kraPin: "" })).toMatchObject({ phone: null, email: null, kraPin: null });
+    expect(customerInput.parse({ name: "Ali", email: " Ali@X.co ", kraPin: "a001234567z" })).toMatchObject({ email: "ali@x.co", kraPin: "A001234567Z" });
   });
 });
 

@@ -3,40 +3,56 @@ import { revalidatePath } from "next/cache";
 import { getDb, withTenant } from "@tecler/db";
 import { assignSection, createProduct, recordMovement } from "@tecler/module-inventory/server";
 import { audit } from "@tecler/module-settings/server";
-import { productInput } from "@tecler/module-inventory";
+import { openingStock, productInput } from "@tecler/module-inventory";
+import type { ProductField } from "@tecler/module-inventory/errors";
+import { productFailure } from "@/lib/product-errors";
 import { can, requireShop } from "@/lib/session";
 
-export interface FormState { error?: string; ok?: boolean; message?: string }
+export interface FormState {
+  error?: string;
+  /** The same reasons, by the field each one is about. */
+  fields?: Partial<Record<ProductField, string>>;
+  ok?: boolean;
+  message?: string;
+}
 
 export async function addProduct(_: FormState, form: FormData): Promise<FormState> {
   const shop = await requireShop();
   if (!can(shop, "inventory.edit")) return { error: "You don't have permission to add products." };
 
-  const parsed = productInput.safeParse({
-    name: form.get("name"),
-    barcode: form.get("barcode") || null,
-    taxType: form.get("taxType"),
-    unit: form.get("unit") || "pc",
-    unitPrice: form.get("unitPrice"),
-    costPrice: form.get("costPrice") || null,
-    reorderLevel: form.get("reorderLevel") || null,
-    sectionId: form.get("sectionId") || null,
+  const text = (k: string) => String(form.get(k) ?? "").trim();
+  const parsed = productInput.extend({ openingStock }).safeParse({
+    name: text("name"),
+    barcode: text("barcode") || null,
+    taxType: text("taxType"),
+    unit: text("unit") || "pc",
+    // An empty price must not turn into a free product.
+    unitPrice: text("unitPrice") || undefined,
+    costPrice: text("costPrice") || null,
+    reorderLevel: text("reorderLevel") || null,
+    sectionId: text("sectionId") || null,
+    openingStock: text("openingStock") || 0,
   });
-  if (!parsed.success) return { error: parsed.error.issues.map((i) => i.message).join(", ") };
-  const opening = Number(form.get("openingStock") || 0);
+  if (!parsed.success) {
+    const fields: FormState["fields"] = {};
+    for (const i of parsed.error.issues) fields[i.path[0] as ProductField] ??= i.message;
+    return { error: Object.values(fields).join(" "), fields };
+  }
+  const { openingStock: opening, ...product } = parsed.data;
+  if (opening > 0 && !shop.branchId) {
+    const error = "You aren't assigned to a branch, so opening stock can't be recorded. Set it to 0, or ask the owner to give you a branch.";
+    return { error, fields: { openingStock: error } };
+  }
 
   try {
     await withTenant(getDb(), shop.orgId, async (tx) => {
-      const p = await createProduct(tx, shop.orgId, parsed.data);
+      const p = await createProduct(tx, shop.orgId, product);
       if (opening > 0) {
         await recordMovement(tx, { orgId: shop.orgId, branchId: shop.branchId, productId: p.id, kind: "opening", quantity: opening, createdBy: shop.userId });
       }
     });
   } catch (e) {
-    const msg = e instanceof Error && e.message.includes("products_org_barcode_uq")
-      ? "A product with that barcode already exists."
-      : e instanceof Error && e.message.includes("section") ? e.message : "Could not save the product.";
-    return { error: msg };
+    return productFailure(e, "addProduct");
   }
   revalidatePath("/app/products");
   return { ok: true };
@@ -63,6 +79,6 @@ export async function moveToSectionAction(_: FormState, form: FormData): Promise
     revalidatePath("/app/products/sections");
     return { ok: true, message: `${moved} product${moved === 1 ? "" : "s"} moved.` };
   } catch (e) {
-    return { error: e instanceof Error && e.message.includes("section") ? e.message : "Could not move the products." };
+    return { error: productFailure(e, "moveToSection").error };
   }
 }

@@ -36,7 +36,13 @@ export const crmModule = defineModule({
   publishes: ["customer.invoice", "customer.payment"],
 });
 
-const optionalText = (max = 200) => z.string().trim().max(max).optional().nullable().transform((v) => (v ? v : null));
+const optionalText = (max = 200, tooLong?: string) => z.string().trim().max(max, tooLong).optional().nullable().transform((v) => (v ? v : null));
+
+/** An empty box means "not given". Checked after that, so a wrong value gets the field's own message. */
+const blankAsNull = <T extends z.ZodType<string, string>>(check: T) =>
+  z.string().trim().transform((v) => v || null).pipe(check.nullable()).optional().nullable();
+
+const TERMS = "Days to pay must be a whole number from 0 to 365.";
 
 /** Normalise a Kenyan phone to 2547XXXXXXXX / 2541XXXXXXXX. */
 export function normalisePhone(v: string): string | null {
@@ -45,8 +51,11 @@ export function normalisePhone(v: string): string | null {
   return m ? `254${m[1]}` : null;
 }
 
+/** 254712345678 as people write it: 0712 345 678. */
+export const showPhone = (p: string) => `0${p.slice(3, 6)} ${p.slice(6, 9)} ${p.slice(9)}`;
+
 export const customerInput = z.object({
-  name: z.string().trim().min(2, "Enter the customer's name").max(160),
+  name: z.string().trim().min(2, "Enter the customer's name.").max(160, "Keep the name under 160 characters."),
   phone: z
     .string()
     .trim()
@@ -55,14 +64,14 @@ export const customerInput = z.object({
     .transform((v, ctx) => {
       if (!v) return null;
       const n = normalisePhone(v);
-      if (!n) ctx.addIssue({ code: "custom", message: "Phone should look like 0712 345 678" });
+      if (!n) ctx.addIssue({ code: "custom", message: "Phone should look like 0712 345 678." });
       return n;
     }),
-  email: z.string().trim().toLowerCase().email("Enter a valid email").optional().nullable().or(z.literal("").transform(() => null)),
-  kraPin: z.string().trim().toUpperCase().regex(/^[AP]\d{9}[A-Z]$/, "KRA PIN looks like A001234567Z").optional().nullable().or(z.literal("").transform(() => null)),
-  address: optionalText(300),
-  creditLimit: z.coerce.number().nonnegative().optional().nullable(),
-  paymentTermsDays: z.coerce.number().int().min(0).max(365).default(30),
+  email: blankAsNull(z.string().toLowerCase().email("That email address doesn't look right. Check it for typos.")),
+  kraPin: blankAsNull(z.string().toUpperCase().regex(/^[AP]\d{9}[A-Z]$/, "KRA PIN should look like A001234567Z.")),
+  address: optionalText(300, "Keep the address under 300 characters."),
+  creditLimit: z.coerce.number("Credit limit must be a number.").nonnegative("Credit limit can't be below zero.").max(999_999_999_999.99, "Credit limit is too big.").optional().nullable(),
+  paymentTermsDays: z.coerce.number(TERMS).int(TERMS).min(0, TERMS).max(365, TERMS).default(30),
 });
 export type CustomerInput = z.input<typeof customerInput>;
 

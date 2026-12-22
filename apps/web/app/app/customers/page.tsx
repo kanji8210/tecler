@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { getDb, withTenant } from "@tecler/db";
+import { showPhone } from "@tecler/module-crm";
 import { listCustomers, receivablesAgeing } from "@tecler/module-crm/server";
 import { Card } from "@/components/ui/card";
 import { ActionForm, Field } from "@/components/form-kit";
@@ -10,8 +11,6 @@ import { can, requirePermission } from "@/lib/session";
 import { addCustomerAction } from "./actions";
 
 export const dynamic = "force-dynamic";
-
-const showPhone = (p: string | null) => (p ? `0${p.slice(3, 6)} ${p.slice(6, 9)} ${p.slice(9)}` : "—");
 
 export default async function Customers({ searchParams }: { searchParams: Promise<{ q?: string }> }) {
   const { q } = await searchParams;
@@ -50,7 +49,7 @@ export default async function Customers({ searchParams }: { searchParams: Promis
             {rows.map((c) => (
               <tr key={c.id} className="border-b border-line last:border-0">
                 <td className="p-3 font-medium">{c.name}</td>
-                <td className="p-3">{showPhone(c.phone)}</td>
+                <td className="p-3">{c.phone ? showPhone(c.phone) : "—"}</td>
                 <td className="p-3">{c.kraPin ?? "—"}</td>
                 <td className="p-3">{c.creditLimit ? kes(Number(c.creditLimit)) : "—"}</td>
                 {showOwed && (

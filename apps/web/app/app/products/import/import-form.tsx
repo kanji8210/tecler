@@ -4,10 +4,11 @@ import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/input";
 import { selectClass } from "@/components/form-kit";
 import { kes } from "@/lib/utils";
+import { reportFailedCall } from "@/lib/action-errors";
 import { importAction, type ImportState } from "./actions";
 
 export function ImportForm({ branches, branchId }: { branches: { id: string; name: string }[]; branchId: string }) {
-  const [state, action, pending] = useActionState<ImportState, FormData>(importAction, {});
+  const [state, action, pending] = useActionState<ImportState, FormData>(reportFailedCall(importAction), {});
   const mode = useRef<HTMLInputElement>(null);
   const [text, setText] = useState("");
   const [fileName, setFileName] = useState("");
