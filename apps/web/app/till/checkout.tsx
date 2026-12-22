@@ -185,9 +185,18 @@ export function Checkout({
     onComplete(settled ? tenders : [whole!]);
   }
 
+  // Mixed: the payment being entered counts in the totals shown, so the cashier sees where it will land before adding it.
+  const typed = amount.trim() && Number.isFinite(received) ? Math.max(0, round2(received)) : 0;
+  const entering = !mixed || settled ? 0 : busy ? pending!.amount : typed;
+  const enteringCash = cashTender(remaining, entering);
+  const enteringAmount = method === "cash" ? enteringCash.amount : entering;
+  const mixTotal = round2(paid + enteringAmount);
+  const mixChange = settled ? change : round2(change + (method === "cash" ? enteringCash.change : 0));
+  const mixLeft = round2(total - mixTotal);
+
   const finishLabel = ready
     ? changeDue > 0 ? `Complete sale · give ${kes(changeDue)} change` : "Complete sale"
-    : mixed ? `${kes(remaining)} still due`
+    : mixed ? (busy ? "Waiting for payment" : entering > 0 && mixLeft === 0 ? `Add the ${methods.find((m) => m.id === method)!.label} payment to finish` : `${kes(remaining)} still due`)
     : method === "cash" ? `Cash is ${kes(cash.short)} short`
     : method === "mpesa" ? "Waiting for M-Pesa payment"
     : "Waiting for payment";
@@ -218,36 +227,50 @@ export function Checkout({
           </div>
         )}
 
-        <div className="grid grid-cols-3 gap-2 rounded-xl bg-mist p-3 text-center">
+        {!mixed && <div className="grid grid-cols-3 gap-2 rounded-xl bg-mist p-3 text-center">
           <div><p className="text-xs text-muted">Total</p><p className="font-display text-lg font-bold tabular-nums">{kes(total)}</p></div>
-          {mixed || settled
+          {settled
             ? <div><p className="text-xs text-muted">Paid</p><p className="font-semibold tabular-nums">{kes(paid)}</p></div>
             : <div><p className="text-xs text-muted">{method === "cash" ? "Cash received" : "To charge"}</p><p className="font-semibold tabular-nums">{kes(method === "cash" ? cash.amount + cash.change : total)}</p></div>}
-          {mixed && !settled
-            ? <div><p className="text-xs text-muted">Still due</p><p className="font-semibold tabular-nums">{kes(remaining)}</p></div>
-            : <div><p className="text-xs text-muted">Change</p><p className={cn("font-semibold tabular-nums", changeDue > 0 && "text-teal")}>{kes(changeDue)}</p></div>}
-        </div>
+          <div><p className="text-xs text-muted">Change</p><p className={cn("font-semibold tabular-nums", changeDue > 0 && "text-teal")}>{kes(changeDue)}</p></div>
+        </div>}
 
-        {tenders.length > 0 && (
-          <ul className="flex flex-col gap-1.5" aria-label="Payments so far">
-            {tenders.map((t, i) => (
-              <li key={i} className="flex items-center justify-between rounded-lg border border-line px-3 py-2 text-sm">
-                <span>
-                  <span className="font-medium">{METHOD_LABEL[t.method]}</span>
-                  {t.providerRef && <span className="text-muted"> · {t.providerRef}</span>}
-                  {t.change ? <span className="text-muted"> · change {kes(t.change)}</span> : null}
-                </span>
-                <span className="flex items-center gap-2">
-                  <span className="font-semibold tabular-nums">{kes(t.amount)}</span>
-                  {t.requestId ? (
-                    <CheckCircle2 size={16} className="text-teal" aria-label="Confirmed" />
-                  ) : (
-                    <button type="button" className="text-muted hover:text-red-700" aria-label={`Remove ${METHOD_LABEL[t.method]} ${kes(t.amount)}`} onClick={() => setTenders((ts) => ts.filter((_, j) => j !== i))}><X size={16} /></button>
-                  )}
-                </span>
-              </li>
-            ))}
-          </ul>
+        {(mixed || tenders.length > 0) && (
+          <div className="shrink-0 overflow-hidden rounded-xl border border-line text-sm">
+            <ul aria-label="Payments so far" className="divide-y divide-line">
+              {tenders.map((t, i) => (
+                <li key={i} className="flex items-center justify-between px-3 py-2">
+                  <span>
+                    <span className="font-medium">{METHOD_LABEL[t.method]}</span>
+                    {t.providerRef && <span className="text-muted"> · {t.providerRef}</span>}
+                    {t.change ? <span className="text-muted"> · change {kes(t.change)}</span> : null}
+                  </span>
+                  <span className="flex items-center gap-2">
+                    <span className="font-semibold tabular-nums">{kes(t.amount)}</span>
+                    {t.requestId ? (
+                      <CheckCircle2 size={16} className="text-teal" aria-label="Confirmed" />
+                    ) : (
+                      <button type="button" className="text-muted hover:text-red-700" aria-label={`Remove ${METHOD_LABEL[t.method]} ${kes(t.amount)}`} onClick={() => setTenders((ts) => ts.filter((_, j) => j !== i))}><X size={16} /></button>
+                    )}
+                  </span>
+                </li>
+              ))}
+              {mixed && !settled && (
+                <li className="flex items-center justify-between py-2 pl-3 pr-9 text-teal">
+                  <span><span className="font-medium">{methods.find((m) => m.id === method)!.label}</span> · {busy ? "waiting" : "not added yet"}</span>
+                  <span className="font-semibold tabular-nums">{kes(enteringAmount)}</span>
+                </li>
+              )}
+            </ul>
+            {mixed && (
+              <dl className="grid grid-cols-[1fr_auto] gap-y-1 border-t border-line bg-mist py-2 pl-3 pr-9">
+                <dt className="font-semibold">Total of payments</dt><dd className="text-right font-semibold tabular-nums">{kes(mixTotal)}</dd>
+                <dt className="font-display text-base font-bold">Sale total</dt><dd className="text-right font-display text-base font-bold tabular-nums">{kes(total)}</dd>
+                <dt className={cn(mixLeft < 0 ? "text-red-700" : "text-muted")}>{mixLeft < 0 ? "Too much by" : mixLeft === 0 && mixChange > 0 ? "Change" : "Left to pay"}</dt>
+                <dd className={cn("text-right tabular-nums", mixLeft < 0 ? "font-semibold text-red-700" : "text-muted")}>{kes(mixLeft === 0 && mixChange > 0 ? mixChange : Math.abs(mixLeft))}</dd>
+              </dl>
+            )}
+          </div>
         )}
 
         {!settled && (

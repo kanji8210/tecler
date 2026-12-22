@@ -4,7 +4,7 @@ The cashier taps **Charge**, then picks how the customer pays:
 
 - **M-Pesa**, **Card** or **Pesapal**: always the full total. There is no amount to type.
 - **Cash**: the total or more. The till shows the change, and won't complete the sale while the cash is short.
-- **Mixed**: any combination of the methods. The cashier adds payments one by one until they add up to the total. Only cash can go over what is still due, and the extra is given back as change.
+- **Mixed**: any combination of the methods. The cashier adds payments one by one until they add up to the total. The till lists each method with its amount, including the one being typed, then the total of the payments, the sale total and what is left. Only cash can go over what is still due, and the extra is given back as change.
 
 How each method works:
 
