@@ -38,17 +38,29 @@ export const inventoryModule = defineModule({
   subscribes: ["sale.completed"],
 });
 
+/** The most the database can hold for a price (numeric 14,2) and for a quantity (numeric 14,3). */
+export const MAX_PRICE = 999_999_999_999.99;
+export const MAX_QUANTITY = 99_999_999_999.999;
+
+const money = (label: string) =>
+  z.coerce.number(`${label} must be a number, like 349 or 349.50.`).nonnegative(`${label} can't be below zero.`).max(MAX_PRICE, `${label} is too big.`);
+const quantity = (label: string) =>
+  z.coerce.number(`${label} must be a number.`).nonnegative(`${label} can't be below zero.`).max(MAX_QUANTITY, `${label} is too big.`);
+
+/** Stock on the shelf when a product is first added. */
+export const openingStock = quantity("Opening stock");
+
 export const productInput = z.object({
-  name: z.string().min(1).max(200),
-  barcode: z.string().max(64).optional().nullable(),
+  name: z.string("Enter the product name.").trim().min(1, "Enter the product name.").max(200, "Keep the product name under 200 characters."),
+  barcode: z.string().trim().max(64, "That barcode is longer than 64 characters. Scan it again.").optional().nullable(),
   itemCode: z.string().max(40).optional().nullable(),
   classCode: z.string().max(20).optional().nullable(),
-  taxType: z.enum(["A", "B", "C", "D", "E"]).default("B"),
+  taxType: z.enum(["A", "B", "C", "D", "E"], "Choose a KRA tax type from A to E.").default("B"),
   unit: z.string().default("pc"),
-  unitPrice: z.coerce.number().nonnegative(),
-  costPrice: z.coerce.number().nonnegative().optional().nullable(),
-  reorderLevel: z.coerce.number().nonnegative().optional().nullable(),
-  sectionId: z.string().uuid().optional().nullable(),
+  unitPrice: money("Selling price"),
+  costPrice: money("Cost price").optional().nullable(),
+  reorderLevel: quantity("“Alert me below”").optional().nullable(),
+  sectionId: z.string().uuid("Choose a section from the list.").optional().nullable(),
 });
 export type ProductInput = z.infer<typeof productInput>;
 

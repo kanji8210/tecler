@@ -1,11 +1,12 @@
 "use client";
 import { useActionState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
+import { reportFailedCall } from "@/lib/action-errors";
 import { moveToSectionAction, type FormState } from "./actions";
 
 /** Wraps the product table so ticked rows can be moved into a section in one go. */
 export function MoveToSection({ sections, children }: { sections: { id: string; name: string }[]; children: ReactNode }) {
-  const [state, action, pending] = useActionState<FormState, FormData>(moveToSectionAction, {});
+  const [state, action, pending] = useActionState<FormState, FormData>(reportFailedCall(moveToSectionAction), {});
   return (
     <form action={action} className="flex flex-col">
       <div className="flex flex-wrap items-center gap-2 border-b border-line p-3">

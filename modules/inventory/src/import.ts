@@ -5,6 +5,7 @@
  */
 import { and, eq, isNull, products, sections, sql, type TenantTx } from "@tecler/db";
 import type { TaxType } from "@tecler/core";
+import { MAX_PRICE, MAX_QUANTITY } from "./index";
 import { recordMovement } from "./server";
 
 export const IMPORT_MAX_ROWS = 5000;
@@ -118,12 +119,16 @@ export function planImport(text: string): ImportPlan {
     if (name.length > 200) problems.push("name longer than 200 characters");
     const price = num(get("price"));
     if (price == null || Number.isNaN(price) || price < 0) problems.push("selling price missing or not a number");
+    else if (price > MAX_PRICE) problems.push("selling price is too big");
     const cost = num(get("cost"));
     if (cost != null && (Number.isNaN(cost) || cost < 0)) problems.push("cost price is not a number");
+    else if (cost != null && cost > MAX_PRICE) problems.push("cost price is too big");
     const stock = num(get("stock"));
     if (stock != null && (Number.isNaN(stock) || stock < 0)) problems.push("stock is not a number");
+    else if (stock != null && stock > MAX_QUANTITY) problems.push("stock is too big");
     const reorder = num(get("reorder"));
     if (reorder != null && (Number.isNaN(reorder) || reorder < 0)) problems.push("reorder level is not a number");
+    else if (reorder != null && reorder > MAX_QUANTITY) problems.push("reorder level is too big");
     const taxType = parseTaxType(get("tax"));
     if (!taxType) problems.push(`tax type "${get("tax")}" not recognised (use A to E, 16%, 8%, exempt or zero)`);
     let barcode = get("barcode") || null;
