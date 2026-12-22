@@ -371,7 +371,7 @@ export function Till() {
               <Printer size={18} aria-hidden="true" />Print last receipt ({kes(lastSale.total)})
             </Button>
           )}
-          <p className="text-xs text-muted">Cash, M-Pesa, card or Pesapal. The customer can split one sale across several.</p>
+          <p className="text-xs text-muted">Cash, M-Pesa, card or Pesapal. Use Mixed to combine several on one sale.</p>
         </aside>
       </div>
 

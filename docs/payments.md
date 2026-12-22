@@ -1,16 +1,26 @@
 # Payments at the till
 
-One sale can be paid with any mix of methods. The cashier taps **Charge**, then adds payments until nothing is due:
+The cashier taps **Charge**, then picks how the customer pays:
+
+- **M-Pesa**, **Card** or **Pesapal**: always the full total. There is no amount to type.
+- **Cash**: the total or more. The till shows the change, and won't complete the sale while the cash is short.
+- **Mixed**: any combination of the methods. The cashier adds payments one by one until they add up to the total. Only cash can go over what is still due, and the extra is given back as change.
+
+How each method works:
 
 | Method | How it works | Needs |
 | --- | --- | --- |
-| Cash | Type the cash received (or tap a quick amount). Change is worked out and only the amount kept counts as paid. | Nothing, works offline |
+| Cash | Type the cash received (or tap a quick amount). Only the amount kept counts as paid, not the change. | Nothing, works offline |
 | M-Pesa prompt | Enter the customer's phone; an STK push asks them for their PIN. The till polls until Safaricom confirms and stores the receipt. | Daraja connected in Settings > Integrations, internet |
 | M-Pesa code | The customer pays to the till number and the cashier types the 10-character code from the SMS. | Nothing, works offline |
-| Card | Charge on the shop's own card machine, then record the amount and approval code. | A card machine |
+| Card | Charge on the shop's own card machine, then record the approval code (and the amount, in a mixed payment). | A card machine |
 | Pesapal | Opens Pesapal's payment page in the till; the customer pays by card, M-Pesa or Airtel Money. | Pesapal connected in Settings > Integrations, internet |
 
 Prompt payments (M-Pesa prompt and Pesapal) can't go over what is still due, can be cancelled, and are saved in `pos.payment_requests` with the provider's reference. When the sale syncs, each request is linked to the sale. If a request was not confirmed, the sale still saves and a warning is logged for the supervisor.
+
+The customer's number and **Send prompt** always show under M-Pesa, alone or in a mixed payment. They are greyed out, with the reason, until the till is signed in and online and the shop's M-Pesa is connected.
+
+Once a prompt or Pesapal payment is confirmed, closing the payment window warns the cashier that the customer has already paid. Cancelling a prompt the customer has just paid keeps the payment.
 
 ## Setup
 
