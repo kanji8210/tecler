@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cashTender, stillDue } from "./index";
+import { addPayment, cashTender, stillDue } from "./index";
 
 describe("cashTender", () => {
   it("takes the exact amount with no change", () => {
@@ -23,5 +23,16 @@ describe("stillDue", () => {
   });
   it("isn't thrown off by adding cents", () => {
     expect(stillDue(0.3, [{ amount: 0.1 }, { amount: 0.2 }])).toBe(0);
+  });
+});
+
+describe("addPayment", () => {
+  it("joins cash given in two goes, with its change", () => {
+    const first = addPayment([], { method: "cash", amount: 100, change: 0 });
+    expect(addPayment(first, { method: "cash", amount: 249, change: 51 })).toEqual([{ method: "cash", amount: 349, change: 51 }]);
+  });
+  it("keeps every M-Pesa and card payment on its own, since each has its own code", () => {
+    const list = addPayment([{ method: "mpesa", amount: 100 }], { method: "mpesa", amount: 50 });
+    expect(list).toEqual([{ method: "mpesa", amount: 100 }, { method: "mpesa", amount: 50 }]);
   });
 });

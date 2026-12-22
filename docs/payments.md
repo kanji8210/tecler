@@ -4,7 +4,7 @@ The cashier taps **Charge**, then picks how the customer pays:
 
 - **M-Pesa**, **Card** or **Pesapal**: always the full total. There is no amount to type.
 - **Cash**: the total or more. The till shows the change, and won't complete the sale while the cash is short.
-- **Mixed**: any combination of the methods. The cashier adds payments one by one until they add up to the total. The till lists each method with its amount, including the one being typed, then the total of the payments, the sale total and what is left. Only cash can go over what is still due, and the extra is given back as change.
+- **Mixed**: any combination of the methods. The cashier types an amount, picks its method and adds it. The till then offers the next method with the rest already filled in, and the last part completes the sale in the same tap. The till lists each method with its amount, including the one being typed, then the total of the payments, the sale total and what is left. Only cash can go over what is still due, and the extra is given back as change.
 
 How each method works:
 
@@ -20,7 +20,7 @@ Prompt payments (M-Pesa prompt and Pesapal) can't go over what is still due, can
 
 The customer's number and **Send prompt** always show under M-Pesa, alone or in a mixed payment. They are greyed out, with the reason, until the till is signed in and online and the shop's M-Pesa is connected.
 
-Once a prompt or Pesapal payment is confirmed, closing the payment window warns the cashier that the customer has already paid. Cancelling a prompt the customer has just paid keeps the payment.
+Once a prompt or Pesapal payment is confirmed, or an M-Pesa code or card payment is on a mixed sale, closing the payment window warns the cashier that the customer has already paid. Cancelling a prompt the customer has just paid keeps the payment.
 
 ## Setup
 
