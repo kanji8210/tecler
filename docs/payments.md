@@ -18,6 +18,10 @@ How each method works:
 
 Prompt payments (M-Pesa prompt and Pesapal) can't go over what is still due, can be cancelled, and are saved in `pos.payment_requests` with the provider's reference. When the sale syncs, each request is linked to the sale. If a request was not confirmed, the sale still saves and a warning is logged for the supervisor.
 
+The customer's number and **Send prompt** always show under M-Pesa, alone or in a mixed payment. They are greyed out, with the reason, until the till is signed in and online and the shop's M-Pesa is connected.
+
+Once a prompt or Pesapal payment is confirmed, closing the payment window warns the cashier that the customer has already paid. Cancelling a prompt the customer has just paid keeps the payment.
+
 ## Setup
 
 - Set `PUBLIC_APP_URL` to the public https address of the app. Safaricom and Pesapal send their confirmations there:

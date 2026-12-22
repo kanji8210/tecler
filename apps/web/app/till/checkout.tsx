@@ -56,8 +56,12 @@ export function Checkout({
   const [error, setError] = useState("");
   const [pending, setPending] = useState<Pending | null>(null);
   const promptsOk = online && live;
+  const canPrompt = promptsOk && options.mpesaPrompt;
   const firstField = useRef<HTMLInputElement>(null);
   const completed = useRef(false);
+  /** Prompt and Pesapal payments the provider has confirmed: the customer's money is already with the shop. */
+  const confirmed = tenders.filter((t) => t.requestId);
+  const [leaving, setLeaving] = useState(false);
 
   useEffect(() => {
     // The first part of a mixed payment is for the cashier to type; the next one defaults to the rest.
@@ -67,18 +71,31 @@ export function Checkout({
     firstField.current?.focus();
   }, [remaining, total, mixed, method]);
 
+  // Reloading or closing the till would forget a confirmed payment too.
+  const holdsMoney = confirmed.length > 0;
+  useEffect(() => {
+    if (!holdsMoney) return;
+    const warn = (e: BeforeUnloadEvent) => e.preventDefault();
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [holdsMoney]);
+
+  /** Take in what the server says about a request, adding it to the sale once it is paid. */
+  function applyUpdate(request: Pending, p: Pending) {
+    setPending((cur) => (cur && cur.id === p.id ? { ...cur, ...p, provider: cur.provider } : cur));
+    if (p.status === "succeeded") {
+      setTenders((ts) => ts.some((t) => t.requestId === p.id) ? ts
+        : [...ts, { method: p.method === "mpesa" ? "mpesa" : "card", amount: request.amount, providerRef: p.receipt ?? undefined, requestId: p.id }]);
+    }
+  }
+
   // Poll a prompt or payment page until it ends.
   useEffect(() => {
     if (!pending || pending.status !== "pending") return;
     const t = setInterval(async () => {
       const res = await fetch(`/api/payments/${pending.id}`, { cache: "no-store" }).catch(() => null);
       if (!res?.ok) return;
-      const p = (await res.json()) as Pending;
-      setPending((cur) => (cur && cur.id === p.id ? { ...cur, ...p, provider: cur.provider } : cur));
-      if (p.status === "succeeded") {
-        setTenders((ts) => ts.some((t) => t.requestId === p.id) ? ts
-          : [...ts, { method: p.method === "mpesa" ? "mpesa" : "card", amount: pending.amount, providerRef: p.receipt ?? undefined, requestId: p.id }]);
-      }
+      applyUpdate(pending, (await res.json()) as Pending);
     }, 3000);
     return () => clearInterval(t);
   }, [pending]);
@@ -128,7 +145,12 @@ export function Checkout({
 
   async function cancelPrompt() {
     if (!pending) return;
-    await fetch(`/api/payments/${pending.id}`, { method: "DELETE" }).catch(() => null);
+    const res = await fetch(`/api/payments/${pending.id}`, { method: "DELETE" }).catch(() => null);
+    if (res?.status === 409) {
+      // It ended before the cancel arrived. The customer may have just paid, so ask before dropping it.
+      const now = await fetch(`/api/payments/${pending.id}`, { cache: "no-store" }).catch(() => null);
+      if (now?.ok) return applyUpdate(pending, (await now.json()) as Pending);
+    }
     setPending(null);
   }
 
@@ -178,8 +200,23 @@ export function Checkout({
             <h2 id="checkout-title" className="font-display text-xl font-bold">Take payment</h2>
             <p className="text-sm text-muted">{mixed ? `Add payments until they cover ${kes(total)}.` : method === "cash" ? "Cash must be the total or more." : "The full total is charged."}</p>
           </div>
-          <Button variant="ghost" size="sm" aria-label="Back to the sale" onClick={onClose} disabled={busy}><X size={18} /></Button>
+          <Button variant="ghost" size="sm" aria-label="Back to the sale" onClick={() => (holdsMoney ? setLeaving(true) : onClose())} disabled={busy}><X size={18} /></Button>
         </div>
+
+        {leaving && (
+          <div role="alertdialog" aria-labelledby="leaving-title" aria-describedby="leaving-text" className="flex flex-col gap-3 rounded-xl border border-red-700 p-4">
+            <div>
+              <p id="leaving-title" className="font-semibold text-red-700">The customer has already paid {kes(round2(confirmed.reduce((sum, t) => sum + t.amount, 0)))}</p>
+              <p id="leaving-text" className="text-sm">
+                {confirmed.map((t) => `${METHOD_LABEL[t.method]}${t.providerRef ? ` ${t.providerRef}` : ""}`).join(", ")}. If you close now, this payment won&apos;t be on any sale and you will have to refund it or sort it out by hand.
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <Button autoFocus onClick={() => setLeaving(false)}>Stay and finish the sale</Button>
+              <Button variant="outline" className="text-red-700" onClick={onClose}>Close anyway</Button>
+            </div>
+          </div>
+        )}
 
         <div className="grid grid-cols-3 gap-2 rounded-xl bg-mist p-3 text-center">
           <div><p className="text-xs text-muted">Total</p><p className="font-display text-lg font-bold tabular-nums">{kes(total)}</p></div>
@@ -279,24 +316,26 @@ export function Checkout({
                 )}
 
                 {method === "mpesa" && (
-                  options.mpesaPrompt && promptsOk ? (
-                    <>
-                      <div className="flex flex-col gap-1.5">
-                        <Label htmlFor="tender-phone">Customer's phone</Label>
-                        <Input id="tender-phone" type="tel" inputMode="tel" autoComplete="off" placeholder="0712 345 678" value={phone} onChange={(e) => setPhone(e.target.value)} />
-                      </div>
-                      <Button size="lg" variant="accent" onClick={() => startPrompt("mpesa_daraja")}><Smartphone size={18} aria-hidden="true" />Send M-Pesa prompt</Button>
+                  <>
+                    <div className="flex flex-col gap-1.5">
+                      <Label htmlFor="tender-phone">Customer&apos;s M-Pesa number</Label>
+                      <Input id="tender-phone" type="tel" inputMode="tel" autoComplete="off" placeholder="0712 345 678" disabled={!canPrompt} aria-describedby={canPrompt ? undefined : "prompt-off"} className="disabled:bg-mist" value={phone} onChange={(e) => { setPhone(e.target.value); setError(""); }} />
+                    </div>
+                    <Button size="lg" variant="accent" disabled={!canPrompt} onClick={() => startPrompt("mpesa_daraja")}><Smartphone size={18} aria-hidden="true" />{mixed ? "Send M-Pesa prompt" : `Send prompt for ${kes(total)}`}</Button>
+                    {canPrompt ? (
                       <details className="text-sm">
                         <summary className="cursor-pointer text-muted">Customer already paid to the till? Type the code</summary>
                         <ManualCode code={code} setCode={setCode} onAdd={mixed ? () => addManual("mpesa") : undefined} />
                       </details>
-                    </>
-                  ) : (
-                    <>
-                      <p className="text-xs text-muted">{!promptsOk ? "Prompts need the internet and a signed-in till. " : "Connect M-Pesa in Settings > Integrations to send prompts. "}Ask the customer to pay to your till, then type the code from their SMS.</p>
-                      <ManualCode code={code} setCode={setCode} onAdd={mixed ? () => addManual("mpesa") : undefined} />
-                    </>
-                  )
+                    ) : (
+                      <div>
+                        <p id="prompt-off" className="text-sm text-muted">
+                          {!live ? "Sign in to send prompts." : !online ? "Prompts need the internet." : "To send prompts, the owner connects M-Pesa in Settings > Integrations."} For now, ask the customer to pay to your till and type the code from their SMS.
+                        </p>
+                        <ManualCode code={code} setCode={setCode} onAdd={mixed ? () => addManual("mpesa") : undefined} />
+                      </div>
+                    )}
+                  </>
                 )}
 
                 {method === "card" && (
@@ -314,7 +353,7 @@ export function Checkout({
                   <>
                     <div className="flex flex-col gap-1.5">
                       <Label htmlFor="tender-phone">Customer's phone</Label>
-                      <Input id="tender-phone" type="tel" inputMode="tel" placeholder="0712 345 678" value={phone} onChange={(e) => setPhone(e.target.value)} />
+                      <Input id="tender-phone" type="tel" inputMode="tel" placeholder="0712 345 678" value={phone} onChange={(e) => { setPhone(e.target.value); setError(""); }} />
                     </div>
                     <Button size="lg" variant="accent" disabled={!promptsOk} onClick={() => startPrompt("pesapal")}><Globe size={18} aria-hidden="true" />Open Pesapal payment page</Button>
                     <p className="text-xs text-muted">The customer pays by card, M-Pesa or Airtel Money on the Pesapal page.{!promptsOk && " Needs the internet."}</p>
