@@ -1,12 +1,15 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import { Banknote, CheckCircle2, CreditCard, Globe, Loader2, Smartphone, X, XCircle } from "lucide-react";
+import { cashTender, round2, stillDue } from "@tecler/core";
+import { Banknote, CheckCircle2, CreditCard, Globe, Layers, Loader2, Smartphone, X, XCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input, Label } from "@/components/ui/input";
 import type { PaymentOptions, TenderPayment } from "@/lib/till-db";
 import { cn, kes } from "@/lib/utils";
 
-type Tab = "cash" | "mpesa" | "card" | "pesapal";
+type Method = "cash" | "mpesa" | "card" | "pesapal";
+/** One method for the whole sale, or a mix that adds up to it. */
+type Mode = Method | "mixed";
 
 interface Pending {
   id: string;
@@ -19,13 +22,13 @@ interface Pending {
   redirectUrl: string | null;
 }
 
-const round2 = (n: number) => Math.round(n * 100) / 100;
+const MPESA_CODE = /^[A-Z0-9]{10}$/i;
 const METHOD_LABEL: Record<string, string> = { cash: "Cash", mpesa: "M-Pesa", card: "Card", credit: "Credit" };
 
 /**
- * Take payment for one sale, split across as many methods as the customer likes:
- * cash (with change), M-Pesa (a prompt on their phone, or a code typed in), card on the
- * shop's terminal, or a Pesapal payment page for card, M-Pesa or Airtel Money.
+ * Take payment for one sale. M-Pesa (a prompt on the customer's phone, or a code typed in), card on
+ * the shop's terminal and the Pesapal page each take the full total; cash takes the total or more and
+ * gives change. "Mixed" adds payments of any method until they cover the total.
  */
 export function Checkout({
   total, online, live, branchId, options, onComplete, onClose,
@@ -40,9 +43,13 @@ export function Checkout({
 }) {
   const [tenders, setTenders] = useState<TenderPayment[]>([]);
   const paid = round2(tenders.reduce((s, t) => s + t.amount, 0));
-  const remaining = round2(Math.max(0, total - paid));
+  const remaining = stillDue(total, tenders);
   const change = round2(tenders.reduce((s, t) => s + (t.change ?? 0), 0));
-  const [tab, setTab] = useState<Tab>("cash");
+  const [mode, setMode] = useState<Mode>("cash");
+  /** The method of the next payment in a mixed sale. */
+  const [part, setPart] = useState<Method>("cash");
+  const mixed = mode === "mixed";
+  const method: Method = mode === "mixed" ? part : mode;
   const [amount, setAmount] = useState(String(total));
   const [phone, setPhone] = useState("");
   const [code, setCode] = useState("");
@@ -50,13 +57,15 @@ export function Checkout({
   const [pending, setPending] = useState<Pending | null>(null);
   const promptsOk = online && live;
   const firstField = useRef<HTMLInputElement>(null);
+  const completed = useRef(false);
 
   useEffect(() => {
-    setAmount(remaining ? String(remaining) : "");
+    // The first part of a mixed payment is for the cashier to type; the next one defaults to the rest.
+    setAmount(remaining && !(mixed && remaining === total) ? String(remaining) : "");
     setCode("");
     setError("");
     firstField.current?.focus();
-  }, [remaining, tab]);
+  }, [remaining, total, mixed, method]);
 
   // Poll a prompt or payment page until it ends.
   useEffect(() => {
@@ -86,20 +95,20 @@ export function Checkout({
   function addCash(tendered?: number) {
     const n = tendered ?? value();
     if (n == null) return;
-    const applied = Math.min(n, remaining);
-    setTenders((ts) => [...ts, { method: "cash", amount: applied, change: round2(n - applied) }]);
+    const cash = cashTender(remaining, n);
+    setTenders((ts) => [...ts, { method: "cash", amount: cash.amount, change: cash.change }]);
   }
 
   function addManual(method: "mpesa" | "card") {
     const n = value();
     if (n == null) return;
     if (n > remaining + 0.005) return setError(`That's more than the ${kes(remaining)} still due.`);
-    if (method === "mpesa" && !/^[A-Z0-9]{10}$/i.test(code.trim())) return setError("M-Pesa codes have 10 letters and numbers, like TLK1AB2CD3.");
+    if (method === "mpesa" && !MPESA_CODE.test(code.trim())) return setError("M-Pesa codes have 10 letters and numbers, like TLK1AB2CD3.");
     setTenders((ts) => [...ts, { method, amount: n, providerRef: code.trim().toUpperCase() || undefined }]);
   }
 
   async function startPrompt(provider: "mpesa_daraja" | "pesapal") {
-    const n = value();
+    const n = mixed ? value() : total;
     if (n == null) return;
     if (n > remaining + 0.005) return setError(`That's more than the ${kes(remaining)} still due.`);
     if (provider === "mpesa_daraja" && !/^(?:\+?254|0)?[17]\d{8}$/.test(phone.replace(/\s/g, ""))) return setError("Enter the customer's Safaricom number, like 0712 345 678.");
@@ -123,14 +132,43 @@ export function Checkout({
     setPending(null);
   }
 
-  const tabs: { id: Tab; label: string; icon: typeof Banknote; show: boolean }[] = [
-    { id: "cash", label: "Cash", icon: Banknote, show: true },
-    { id: "mpesa", label: "M-Pesa", icon: Smartphone, show: true },
-    { id: "card", label: "Card", icon: CreditCard, show: true },
-    { id: "pesapal", label: "Pesapal", icon: Globe, show: options.pesapal },
+  const methods: { id: Method; label: string; icon: typeof Banknote }[] = [
+    { id: "cash", label: "Cash", icon: Banknote },
+    { id: "mpesa", label: "M-Pesa", icon: Smartphone },
+    { id: "card", label: "Card", icon: CreditCard },
+    ...(options.pesapal ? [{ id: "pesapal" as const, label: "Pesapal", icon: Globe }] : []),
   ];
+  const modes: { id: Mode; label: string; icon: typeof Banknote }[] = [...methods, { id: "mixed", label: "Mixed", icon: Layers }];
   const busy = pending?.status === "pending";
   const quickCash = [...new Set([remaining, ...[50, 100, 200, 500, 1000].map((s) => Math.ceil(remaining / s) * s)])].filter((v) => v >= remaining && v > 0).slice(0, 4);
+
+  // Paying the whole sale one way: what completing it now would record, or null while it can't be completed.
+  const received = Number(amount);
+  const cash = cashTender(total, amount.trim() && Number.isFinite(received) ? round2(received) : 0);
+  function wholePayment(): TenderPayment | null {
+    const ref = code.trim().toUpperCase();
+    if (method === "cash") return cash.short > 0 || !amount.trim() ? null : { method: "cash", amount: cash.amount, change: cash.change };
+    if (method === "mpesa") return MPESA_CODE.test(ref) ? { method: "mpesa", amount: total, providerRef: ref } : null;
+    if (method === "card") return { method: "card", amount: total, providerRef: ref || undefined };
+    return null; // Pesapal only counts once Pesapal confirms it.
+  }
+  const settled = tenders.length > 0 && remaining === 0;
+  const whole = mixed || tenders.length > 0 ? null : wholePayment();
+  const changeDue = settled ? change : (whole?.change ?? 0);
+  const ready = !busy && (settled || whole !== null);
+
+  function finish() {
+    if (!ready || completed.current) return;
+    completed.current = true; // A double tap must not save the sale twice.
+    onComplete(settled ? tenders : [whole!]);
+  }
+
+  const finishLabel = ready
+    ? changeDue > 0 ? `Complete sale · give ${kes(changeDue)} change` : "Complete sale"
+    : mixed ? `${kes(remaining)} still due`
+    : method === "cash" ? `Cash is ${kes(cash.short)} short`
+    : method === "mpesa" ? "Waiting for M-Pesa payment"
+    : "Waiting for payment";
 
   return (
     <div role="dialog" aria-modal="true" aria-labelledby="checkout-title" className="fixed inset-0 z-50 flex items-end justify-center bg-ink/40 p-0 sm:items-center sm:p-4">
@@ -138,15 +176,19 @@ export function Checkout({
         <div className="flex items-start justify-between gap-4">
           <div>
             <h2 id="checkout-title" className="font-display text-xl font-bold">Take payment</h2>
-            <p className="text-sm text-muted">Total {kes(total)}. Split it across as many methods as the customer wants.</p>
+            <p className="text-sm text-muted">{mixed ? `Add payments until they cover ${kes(total)}.` : method === "cash" ? "Cash must be the total or more." : "The full total is charged."}</p>
           </div>
           <Button variant="ghost" size="sm" aria-label="Back to the sale" onClick={onClose} disabled={busy}><X size={18} /></Button>
         </div>
 
         <div className="grid grid-cols-3 gap-2 rounded-xl bg-mist p-3 text-center">
-          <div><p className="text-xs text-muted">Paid</p><p className="font-semibold tabular-nums">{kes(paid)}</p></div>
-          <div><p className="text-xs text-muted">Still due</p><p className={cn("font-display text-lg font-bold tabular-nums", remaining > 0 ? "text-ink" : "text-teal")}>{kes(remaining)}</p></div>
-          <div><p className="text-xs text-muted">Change</p><p className="font-semibold tabular-nums">{kes(change)}</p></div>
+          <div><p className="text-xs text-muted">Total</p><p className="font-display text-lg font-bold tabular-nums">{kes(total)}</p></div>
+          {mixed || settled
+            ? <div><p className="text-xs text-muted">Paid</p><p className="font-semibold tabular-nums">{kes(paid)}</p></div>
+            : <div><p className="text-xs text-muted">{method === "cash" ? "Cash received" : "To charge"}</p><p className="font-semibold tabular-nums">{kes(method === "cash" ? cash.amount + cash.change : total)}</p></div>}
+          {mixed && !settled
+            ? <div><p className="text-xs text-muted">Still due</p><p className="font-semibold tabular-nums">{kes(remaining)}</p></div>
+            : <div><p className="text-xs text-muted">Change</p><p className={cn("font-semibold tabular-nums", changeDue > 0 && "text-teal")}>{kes(changeDue)}</p></div>}
         </div>
 
         {tenders.length > 0 && (
@@ -171,16 +213,29 @@ export function Checkout({
           </ul>
         )}
 
-        {remaining > 0 && (
+        {!settled && (
           <>
-            <div role="tablist" aria-label="Payment method" className="grid grid-cols-4 gap-2">
-              {tabs.filter((t) => t.show).map((t) => (
-                <button key={t.id} type="button" role="tab" aria-selected={tab === t.id} disabled={busy} onClick={() => setTab(t.id)}
-                  className={cn("flex min-h-14 flex-col items-center justify-center gap-1 rounded-xl border text-sm font-semibold", tab === t.id ? "border-teal bg-teal text-white" : "border-line hover:border-teal")}>
-                  <t.icon size={18} aria-hidden="true" />{t.label}
+            <div role="tablist" aria-label="How the customer pays" className="grid auto-cols-fr grid-flow-col gap-2">
+              {modes.map((m) => (
+                // Once a mixed sale has a payment, finish it or remove the payment before paying one way.
+                <button key={m.id} type="button" role="tab" aria-selected={mode === m.id} disabled={busy || (tenders.length > 0 && m.id !== "mixed")} onClick={() => { setMode(m.id); setPending(null); }}
+                  className={cn("flex min-h-14 flex-col items-center justify-center gap-1 rounded-xl border text-sm font-semibold disabled:opacity-50", mode === m.id ? "border-teal bg-teal text-white" : "border-line hover:border-teal")}>
+                  <m.icon size={18} aria-hidden="true" />{m.label}
                 </button>
               ))}
             </div>
+
+            {mixed && (
+              <div role="radiogroup" aria-label="Method for this payment" className="flex flex-wrap items-center gap-2">
+                <span className="text-sm font-medium">Add</span>
+                {methods.map((m) => (
+                  <button key={m.id} type="button" role="radio" aria-checked={part === m.id} disabled={busy} onClick={() => { setPart(m.id); setPending(null); }}
+                    className={cn("min-h-10 rounded-full border px-4 text-sm font-semibold disabled:opacity-50", part === m.id ? "border-teal bg-mist text-teal" : "border-line hover:border-teal")}>
+                    {m.label}
+                  </button>
+                ))}
+              </div>
+            )}
 
             {pending && (pending.status !== "succeeded") ? (
               <div className="flex flex-col gap-3 rounded-xl border border-line p-4" role="status" aria-live="polite">
@@ -205,21 +260,25 @@ export function Checkout({
               </div>
             ) : (
               <div className="flex flex-col gap-3">
-                <div className="flex flex-col gap-1.5">
-                  <Label htmlFor="tender-amount">{tab === "cash" ? "Cash received" : "Amount"}</Label>
-                  <Input id="tender-amount" ref={firstField} type="number" inputMode="decimal" min={0} step="any" value={amount} onChange={(e) => setAmount(e.target.value)} />
-                </div>
+                {(mixed || method === "cash") && (
+                  <div className="flex flex-col gap-1.5">
+                    <Label htmlFor="tender-amount">{method === "cash" ? "Cash received" : "Amount"}</Label>
+                    <Input id="tender-amount" ref={firstField} type="number" inputMode="decimal" min={0} step="any" value={amount} onFocus={(e) => e.target.select()} onChange={(e) => setAmount(e.target.value)} />
+                  </div>
+                )}
 
-                {tab === "cash" && (
+                {method === "cash" && (
                   <>
-                    <div className="flex flex-wrap gap-2">
-                      {quickCash.map((v) => <Button key={v} variant="outline" size="sm" onClick={() => addCash(v)}>{v === remaining ? "Exact" : kes(v)}</Button>)}
-                    </div>
-                    <Button size="lg" onClick={() => addCash()}><Banknote size={18} aria-hidden="true" />Add cash</Button>
+                    {(!mixed || tenders.length > 0) && (
+                      <div className="flex flex-wrap gap-2">
+                        {quickCash.map((v) => <Button key={v} variant="outline" size="sm" onClick={() => (mixed ? addCash(v) : setAmount(String(v)))}>{v === remaining ? "Exact" : kes(v)}</Button>)}
+                      </div>
+                    )}
+                    {mixed && <Button size="lg" onClick={() => addCash()}><Banknote size={18} aria-hidden="true" />Add cash</Button>}
                   </>
                 )}
 
-                {tab === "mpesa" && (
+                {method === "mpesa" && (
                   options.mpesaPrompt && promptsOk ? (
                     <>
                       <div className="flex flex-col gap-1.5">
@@ -229,29 +288,29 @@ export function Checkout({
                       <Button size="lg" variant="accent" onClick={() => startPrompt("mpesa_daraja")}><Smartphone size={18} aria-hidden="true" />Send M-Pesa prompt</Button>
                       <details className="text-sm">
                         <summary className="cursor-pointer text-muted">Customer already paid to the till? Type the code</summary>
-                        <ManualCode code={code} setCode={setCode} onAdd={() => addManual("mpesa")} />
+                        <ManualCode code={code} setCode={setCode} onAdd={mixed ? () => addManual("mpesa") : undefined} />
                       </details>
                     </>
                   ) : (
                     <>
                       <p className="text-xs text-muted">{!promptsOk ? "Prompts need the internet and a signed-in till. " : "Connect M-Pesa in Settings > Integrations to send prompts. "}Ask the customer to pay to your till, then type the code from their SMS.</p>
-                      <ManualCode code={code} setCode={setCode} onAdd={() => addManual("mpesa")} />
+                      <ManualCode code={code} setCode={setCode} onAdd={mixed ? () => addManual("mpesa") : undefined} />
                     </>
                   )
                 )}
 
-                {tab === "card" && (
+                {method === "card" && (
                   <>
                     <div className="flex flex-col gap-1.5">
                       <Label htmlFor="tender-code">Approval code from the card machine (optional)</Label>
                       <Input id="tender-code" value={code} onChange={(e) => setCode(e.target.value)} placeholder="123456" />
                     </div>
-                    <Button size="lg" onClick={() => addManual("card")}><CreditCard size={18} aria-hidden="true" />Add card payment</Button>
+                    {mixed && <Button size="lg" onClick={() => addManual("card")}><CreditCard size={18} aria-hidden="true" />Add card payment</Button>}
                     {options.pesapal && <p className="text-xs text-muted">No card machine? Use Pesapal to take the card online.</p>}
                   </>
                 )}
 
-                {tab === "pesapal" && (
+                {method === "pesapal" && (
                   <>
                     <div className="flex flex-col gap-1.5">
                       <Label htmlFor="tender-phone">Customer's phone</Label>
@@ -267,19 +326,17 @@ export function Checkout({
           </>
         )}
 
-        <Button size="lg" disabled={remaining > 0.005 || busy} onClick={() => onComplete(tenders)} className="min-h-14 text-base">
-          {remaining > 0.005 ? `${kes(remaining)} still due` : change > 0 ? `Complete sale · give ${kes(change)} change` : "Complete sale"}
-        </Button>
+        <Button size="lg" disabled={!ready} onClick={finish} className="min-h-14 text-base">{finishLabel}</Button>
       </div>
     </div>
   );
 }
 
-function ManualCode({ code, setCode, onAdd }: { code: string; setCode: (v: string) => void; onAdd: () => void }) {
+function ManualCode({ code, setCode, onAdd }: { code: string; setCode: (v: string) => void; /** Adds the code as one part of a mixed payment. Without it, the code is for the whole sale. */ onAdd?: () => void }) {
   return (
     <div className="mt-2 flex gap-2">
       <Input aria-label="M-Pesa code" value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} placeholder="TLK1AB2CD3" maxLength={10} />
-      <Button variant="outline" onClick={onAdd}>Add</Button>
+      {onAdd && <Button variant="outline" onClick={onAdd}>Add</Button>}
     </div>
   );
 }
