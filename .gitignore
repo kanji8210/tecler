@@ -9,6 +9,7 @@ dev-dist/
 coverage/
 .turbo/
 .next/
+.vercel/
 out/
 next-env.d.ts
 *.tsbuildinfo

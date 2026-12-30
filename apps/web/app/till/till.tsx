@@ -174,6 +174,9 @@ export function Till() {
   /** USB and Bluetooth scanners type the barcode and press Enter. */
   function onScan(e: React.KeyboardEvent<HTMLInputElement>) {
     if (e.key !== "Enter") return;
+    e.preventDefault();
+    // A held key, and some scanners, send Enter again and again: one press is one scan.
+    if (e.repeat) return;
     const code = query.trim();
     const hit = products.find((p) => p.barcode === code);
     if (hit) {
