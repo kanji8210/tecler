@@ -4,6 +4,7 @@ import { ROLE_PRESETS } from "@tecler/platform";
 import { Wordmark } from "@/components/wordmark";
 import { SidebarNav, type NavGroup } from "@/components/sidebar-nav";
 import { SignOut } from "@/components/sign-out";
+import { BillingBanner } from "@/components/billing-banner";
 import { VerifyEmailBanner } from "@/components/verify-email-banner";
 import { ActingBanner, RoleSwitch } from "@/components/role-switch";
 import { isSuperAdmin } from "@/lib/admin";
@@ -48,6 +49,7 @@ export default async function BackOfficeLayout({ children }: { children: ReactNo
       </aside>
       <main className="min-w-0 flex-1 bg-mist/40 p-4 sm:p-6 lg:p-8">
         {shop.actingAs && <ActingBanner realRole={shop.realRole} actingAs={shop.actingAs} />}
+        {shop.realRole === "owner" && <BillingBanner state={shop.billing} />}
         {shop.realRole === "owner" && !shop.emailVerified && <VerifyEmailBanner email={shop.userEmail} />}
         {children}
       </main>

@@ -34,6 +34,7 @@ export const settingsModule = defineModule({
     { label: "Departments", href: "/app/settings/departments", icon: "Network", minLevel: "manager" },
     { label: "Tills", href: "/app/settings/devices", icon: "MonitorSmartphone", minLevel: "manager" },
     { label: "Integrations", href: "/app/settings/integrations", icon: "Plug", minLevel: "admin" },
+    { label: "Plan and payment", href: "/app/settings/plan", icon: "Receipt", minLevel: "admin" },
     { label: "Audit log", href: "/app/settings/audit", icon: "ScrollText", minLevel: "manager" },
   ],
 });

@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import { Stat } from "@/app/app/_dashboards/shared";
 import { Card } from "@/components/ui/card";
 import { ButtonForm } from "@/components/form-kit";
-import { SHOP_FILTERS, filterShops, loadRecentSignUps, loadShops, loadUserTotals, setupStage, type ShopFilter } from "@/lib/admin";
+import { SHOP_FILTERS, billingLabel, filterShops, loadRecentSignUps, loadShops, loadUserTotals, setupStage, type ShopFilter } from "@/lib/admin";
 import { resendVerificationAction } from "./actions";
 import { cn, kes } from "@/lib/utils";
 
@@ -118,7 +118,7 @@ export default async function AdminHome({ searchParams }: { searchParams: Promis
                 <tr>
                   <th className="px-5 py-2 font-medium">Shop</th>
                   <th className="px-3 py-2 font-medium">Owner</th>
-                  <th className="px-3 py-2 font-medium">Stage</th>
+                  <th className="px-3 py-2 font-medium">Stage and payment</th>
                   <th className="px-3 py-2 text-right font-medium">Products</th>
                   <th className="px-3 py-2 text-right font-medium">Tills</th>
                   <th className="px-3 py-2 text-right font-medium">Today</th>
@@ -129,6 +129,7 @@ export default async function AdminHome({ searchParams }: { searchParams: Promis
               <tbody>
                 {listed.map((s) => {
                   const stage = setupStage(s);
+                  const pay = billingLabel(s.billing);
                   return (
                     <tr key={s.id} className="border-b border-line last:border-0 hover:bg-mist/40">
                       <td className="min-w-[13rem] px-5 py-3">
@@ -145,7 +146,7 @@ export default async function AdminHome({ searchParams }: { searchParams: Promis
                           <span className="text-muted">No owner</span>
                         )}
                       </td>
-                      <td className="px-3 py-3"><span className={cn("whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-semibold", TONE[stage.tone])}>{stage.label}</span></td>
+                      <td className="px-3 py-3"><span className={cn("whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-semibold", TONE[stage.tone])}>{stage.label}</span><br /><span className={cn("mt-1 inline-block whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-semibold", TONE[pay.tone])}>{pay.label}</span></td>
                       <td className="px-3 py-3 text-right tabular-nums">{s.products}</td>
                       <td className="px-3 py-3 text-right tabular-nums">
                         {s.tills}

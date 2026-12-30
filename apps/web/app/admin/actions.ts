@@ -3,7 +3,9 @@ import { revalidatePath } from "next/cache";
 import { eq, getDb, organization, user } from "@tecler/db";
 import type { ActionState } from "@/components/form-kit";
 import { logAdmin, requireSuperAdmin } from "@/lib/admin";
+import { billingDay, endOfDay } from "@/lib/billing";
 import { getAuth } from "@/lib/auth";
+import { kes } from "@/lib/utils";
 
 const text = (form: FormData, key: string) => String(form.get(key) ?? "").trim();
 
@@ -42,6 +44,24 @@ export async function reactivateShopAction(_: ActionState, form: FormData): Prom
   await logAdmin(admin, "shop.reactivate", { orgId: shop.id, data: { pausedSince: shop.suspendedAt.toISOString(), pausedFor: shop.suspendedReason } });
   refresh(shop.id);
   return { ok: `${shop.name} is back on.` };
+}
+
+/** Record that a shop paid, and until when. Saving again with another date corrects it; the log keeps both. */
+export async function recordPaymentAction(_: ActionState, form: FormData): Promise<ActionState> {
+  const admin = await requireSuperAdmin();
+  const shop = await findShop(text(form, "shopId"));
+  if (!shop) return { error: "That shop doesn't exist any more." };
+  const until = endOfDay(text(form, "until"));
+  if (!until) return { error: "Pick the last day this payment covers." };
+  if (until.getTime() > Date.now() + 3 * 366 * 24 * 3600 * 1000) return { error: "That date is more than three years away. Check the year." };
+  const amount = Number(text(form, "amount"));
+  if (!text(form, "amount") || !Number.isFinite(amount) || amount < 0) return { error: "Enter the amount paid." };
+  const reference = text(form, "reference").slice(0, 60);
+  await getDb().update(organization).set({ paidUntil: until }).where(eq(organization.id, shop.id));
+  const reason = `${kes(amount)}${reference ? `, ${reference}` : ""}, covers up to ${billingDay(until)}`;
+  await logAdmin(admin, "shop.paid", { orgId: shop.id, data: { reason, amount, reference, until: until.toISOString() } });
+  refresh(shop.id);
+  return { ok: `${shop.name} is paid up to ${billingDay(until)}.` };
 }
 
 /** Send a person in a shop their confirm-email link again. */

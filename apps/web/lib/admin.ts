@@ -25,6 +25,7 @@ import {
   user,
   withTenant,
 } from "@tecler/db";
+import { billingState, type BillingState } from "./billing";
 import { getAuth } from "./auth";
 
 /**
@@ -76,6 +77,7 @@ export interface ShopSummary {
   /** When a platform admin paused the shop, if they did. */
   suspendedAt: Date | null;
   suspendedReason: string | null;
+  billing: BillingState;
   owner: { id: string; name: string; email: string; verified: boolean } | null;
   staff: number;
   branches: number;
@@ -169,6 +171,7 @@ export async function loadShops(now = new Date()): Promise<ShopSummary[]> {
       createdAt: o.createdAt,
       suspendedAt: o.suspendedAt ?? null,
       suspendedReason: o.suspendedReason ?? null,
+      billing: billingState(o, now),
       owner: owner ? { id: owner.userId, name: owner.name, email: owner.email, verified: owner.verified } : null,
       staff: people.length,
       ...stats[i]!,
@@ -283,6 +286,13 @@ export function setupStage(s: ShopSummary): { label: string; tone: "ok" | "warn"
   return { label: "Just signed up", tone: "muted" };
 }
 
+/** Trial and payment, for the shops table. */
+export function billingLabel(s: BillingState): { label: string; tone: "ok" | "warn" | "muted" | "bad" } {
+  if (s.kind === "due") return { label: s.paidBefore ? "Payment due" : "Trial ended", tone: "warn" };
+  const days = `${s.daysLeft} ${s.daysLeft === 1 ? "day" : "days"} left`;
+  return s.kind === "trial" ? { label: `Trial, ${days}`, tone: "muted" } : { label: `Paid, ${days}`, tone: "ok" };
+}
+
 /** Filters for the shops table. */
 export const SHOP_FILTERS = {
   all: "All shops",
@@ -290,6 +300,7 @@ export const SHOP_FILTERS = {
   quiet: "Not selling",
   unconfirmed: "Owner email not confirmed",
   stuck: "Tills with stuck sales",
+  due: "Payment due",
   paused: "Paused",
 } as const;
 export type ShopFilter = keyof typeof SHOP_FILTERS;
@@ -304,13 +315,14 @@ export function filterShops(shops: ShopSummary[], q: string, filter: ShopFilter,
       case "quiet": return !selling && !s.suspendedAt;
       case "unconfirmed": return Boolean(s.owner && !s.owner.verified);
       case "stuck": return s.tillsWithWaitingSales > 0;
+      case "due": return s.billing.kind === "due" && !s.suspendedAt;
       case "paused": return Boolean(s.suspendedAt);
       default: return true;
     }
   });
 }
 
-export type AdminAction = "shop.suspend" | "shop.reactivate" | "user.resend_verification";
+export type AdminAction = "shop.suspend" | "shop.reactivate" | "shop.paid" | "coupon.create" | "coupon.on" | "coupon.off" | "user.resend_verification";
 
 /** Writes what a platform admin did to the platform log. Outside any shop transaction on purpose. */
 export async function logAdmin(
@@ -340,6 +352,10 @@ export interface ActivityItem {
 const ADMIN_TEXT: Record<string, string> = {
   "shop.suspend": "Paused the shop",
   "shop.reactivate": "Switched the shop back on",
+  "shop.paid": "Recorded a payment",
+  "coupon.create": "Made a coupon",
+  "coupon.on": "Switched a coupon on",
+  "coupon.off": "Switched a coupon off",
   "user.resend_verification": "Sent the confirm-email link again",
 };
 

@@ -2,6 +2,7 @@
  * Tables used by Better Auth (core + organization plugin), in the public schema.
  * Each TECLER customer company is an "organization"; staff are "members" with a role.
  */
+import { sql } from "drizzle-orm";
 import { boolean, index, pgTable, text, timestamp } from "drizzle-orm/pg-core";
 
 export const user = pgTable("user", {
@@ -71,6 +72,10 @@ export const organization = pgTable("organization", {
   suspendedAt: timestamp("suspended_at", { withTimezone: true }),
   /** Why it was paused, for the admins (not shown to the shop). */
   suspendedReason: text("suspended_reason"),
+  /** End of the free trial. Shops that were here before trials counted get theirs from the day this column was added. */
+  trialEndsAt: timestamp("trial_ends_at", { withTimezone: true }).notNull().default(sql`now() + interval '14 days'`),
+  /** The last day a TECLER platform admin recorded as paid for. Empty until the first payment. */
+  paidUntil: timestamp("paid_until", { withTimezone: true }),
 });
 
 export const member = pgTable(

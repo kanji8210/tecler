@@ -1,0 +1,2 @@
+ALTER TABLE "organization" ADD COLUMN "trial_ends_at" timestamp with time zone DEFAULT now() + interval '14 days' NOT NULL;--> statement-breakpoint
+ALTER TABLE "organization" ADD COLUMN "paid_until" timestamp with time zone;

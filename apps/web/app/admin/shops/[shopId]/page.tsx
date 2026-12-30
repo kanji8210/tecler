@@ -5,8 +5,10 @@ import { Check, X } from "lucide-react";
 import { Stat } from "@/app/app/_dashboards/shared";
 import { Card } from "@/components/ui/card";
 import { ActionForm, ButtonForm, Field } from "@/components/form-kit";
-import { loadAdminLog, loadShopDetail, setupStage } from "@/lib/admin";
-import { reactivateShopAction, resendVerificationAction, suspendShopAction } from "../../actions";
+import { billingLabel, loadAdminLog, loadShopDetail, setupStage } from "@/lib/admin";
+import { reactivateShopAction, recordPaymentAction, resendVerificationAction, suspendShopAction } from "../../actions";
+import { billingDay, discountText, ksh, nextPaidUntil, nextPrice } from "@/lib/billing";
+import { shopDiscount } from "@/lib/coupons";
 import { kes } from "@/lib/utils";
 
 export const metadata: Metadata = { title: "Shop · Platform admin" };
@@ -29,10 +31,11 @@ function Item({ done, children }: { done: boolean; children: React.ReactNode }) 
 export default async function AdminShop({ params }: { params: Promise<{ shopId: string }> }) {
   const { shopId } = await params;
   const now = new Date();
-  const [detail, adminLog] = await Promise.all([loadShopDetail(shopId, now), loadAdminLog(shopId, 20)]);
+  const [detail, adminLog, coupon] = await Promise.all([loadShopDetail(shopId, now), loadAdminLog(shopId, 20), shopDiscount(shopId)]);
   if (!detail) notFound();
   const { shop, settings, people, branches, tills, days } = detail;
   const stage = setupStage(shop);
+  const next = nextPrice(shop.billing, coupon, now);
   const max = Math.max(1, ...days.map((d) => d.total));
   const last14 = Array.from({ length: 14 }, (_, i) => {
     const d = new Date(now.getTime() + 3 * 3600 * 1000 - (13 - i) * DAY).toISOString().slice(0, 10);
@@ -45,7 +48,7 @@ export default async function AdminShop({ params }: { params: Promise<{ shopId: 
         <Link href="/admin" className="text-sm text-teal underline">All shops</Link>
         <h1 className="mt-1 font-display text-3xl font-bold">{shop.name}</h1>
         <p className="text-sm text-muted">
-          {stage.label} · signed up {when(shop.createdAt)}
+          {stage.label} · {billingLabel(shop.billing).label.toLowerCase()} · signed up {when(shop.createdAt)}
           {shop.owner ? ` · owner ${shop.owner.name}, ${shop.owner.email}` : ""}
         </p>
       </div>
@@ -72,6 +75,23 @@ export default async function AdminShop({ params }: { params: Promise<{ shopId: 
         <Stat label="Products" value={String(shop.products)} />
         <Stat label="Last sale" value={shop.lastSaleAt ? when(shop.lastSaleAt) : "None yet"} />
       </section>
+
+      <Card>
+        <h2 className="font-display text-lg font-bold">Payment</h2>
+        <p className="mt-2 text-sm text-muted">
+          {shop.billing.kind === "trial" && `On the free trial until ${billingDay(shop.billing.until)}.`}
+          {shop.billing.kind === "paid" && `Paid up to ${billingDay(shop.billing.until)}.`}
+          {shop.billing.kind === "due" && `${shop.billing.paidBefore ? "The last payment" : "The free trial"} ran out on ${billingDay(shop.billing.since)}. The owner sees a reminder, and nothing has stopped.`}
+          {` The next month costs ${ksh(next.price)}${next.discount ? ` with ${next.discount.code} (${discountText(next.discount)})` : ""}.`}
+          {" "}To correct a payment, save it again with the right date.
+        </p>
+        <ActionForm action={recordPaymentAction} submit="Record payment" pendingLabel="Saving…" className="mt-4 sm:grid-cols-3">
+          <input type="hidden" name="shopId" value={shop.id} />
+          <Field label="Amount paid (KSh)" name="amount" type="number" min={0} step="0.01" required defaultValue={next.price} />
+          <Field label="M-Pesa code or note" name="reference" maxLength={60} />
+          <Field label="Paid up to and including" name="until" type="date" required defaultValue={nextPaidUntil(shop.billing, now)} />
+        </ActionForm>
+      </Card>
 
       <div className="grid gap-6 lg:grid-cols-3">
         <Card>

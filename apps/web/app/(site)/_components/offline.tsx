@@ -4,7 +4,10 @@ import { dayTotals, kes, MAX_WAITING, waiting } from "../_lib/shop";
 import { useShop } from "./shop-provider";
 
 /** What the next few customers spend. */
-const AMOUNTS = [230, 414, 65, 580, 349, 130];
+const NEXT = [
+  { amount: 230, unga: 1 }, { amount: 414, unga: 0 }, { amount: 65, unga: 0 },
+  { amount: 579, unga: 1 }, { amount: 349, unga: 0 }, { amount: 460, unga: 2 },
+];
 
 export function Offline() {
   const { shop, dispatch } = useShop();
@@ -44,7 +47,7 @@ export function Offline() {
               type="button"
               className="btn btn-amber"
               disabled={full}
-              onClick={() => dispatch({ type: "sell", amount: AMOUNTS[shop.sales.length % AMOUNTS.length]! })}
+              onClick={() => dispatch({ type: "sell", ...NEXT[shop.sales.length % NEXT.length]! })}
             >
               Make a sale
             </button>

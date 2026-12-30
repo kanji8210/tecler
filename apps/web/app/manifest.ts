@@ -4,7 +4,7 @@ export default function manifest(): MetadataRoute.Manifest {
   return {
     name: "TECLER POS",
     short_name: "TECLER",
-    description: "Offline-first, eTIMS-compliant POS for Kenyan retailers",
+    description: "The till for Kenyan shops. It keeps selling when the internet drops.",
     start_url: "/till",
     display: "standalone",
     background_color: "#F5F7F6",
