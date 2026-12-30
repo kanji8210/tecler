@@ -5,6 +5,7 @@ import { ROLE_PRESETS, effectivePlan, type AccessContext, type AccessLevel, type
 import { asc, branches, eq, getDb, hasDatabase, member, orgSettings, organization, session, withTenant } from "@tecler/db";
 import { loadAccess } from "@tecler/module-settings/server";
 import { getAuth } from "./auth";
+import { billingState, type BillingState } from "./billing";
 import { ACT_AS_COOKIE, actingRole } from "./act-as";
 import { registry } from "./modules";
 
@@ -33,6 +34,8 @@ export interface ShopContext {
   /** The branch the back office and till use by default (first allowed). */
   branchId: string;
   limits: { discountMaxPct: number; refundMax: number };
+  /** Where the shop is in its free trial or paid time. */
+  billing: BillingState;
 }
 
 /** TECLER_PLAN_OVERRIDE=biashara (or supermarket) unlocks plan features for local testing. */
@@ -67,8 +70,9 @@ export async function loadShop(): Promise<ShopContext | ShopProblem> {
     await db.update(session).set({ activeOrganizationId: orgId }).where(eq(session.id, s.session.id));
   }
   const shopId = orgId;
-  const [org] = await db.select({ name: organization.name, suspendedAt: organization.suspendedAt }).from(organization).where(eq(organization.id, shopId)).limit(1);
-  if (org?.suspendedAt) return "suspended";
+  const [org] = await db.select({ name: organization.name, suspendedAt: organization.suspendedAt, trialEndsAt: organization.trialEndsAt, paidUntil: organization.paidUntil }).from(organization).where(eq(organization.id, shopId)).limit(1);
+  if (!org) return "no_shop";
+  if (org.suspendedAt) return "suspended";
 
   return withTenant(db, shopId, async (tx): Promise<ShopContext | ShopProblem> => {
     const a = await loadAccess(tx, shopId, s.user.id);
@@ -93,7 +97,7 @@ export async function loadShop(): Promise<ShopContext | ShopProblem> {
       userEmail: s.user.email,
       emailVerified: Boolean(s.user.emailVerified),
       orgId: shopId,
-      shopName: org?.name ?? "My shop",
+      shopName: org.name,
       role,
       realRole: a.role,
       actingAs: acting,
@@ -105,6 +109,7 @@ export async function loadShop(): Promise<ShopContext | ShopProblem> {
       allBranches: a.allBranches,
       branchId: allowed[0]?.id ?? "",
       limits,
+      billing: billingState(org),
     };
   });
 }

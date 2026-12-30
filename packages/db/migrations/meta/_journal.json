@@ -176,6 +176,13 @@
       "when": 1797864311518,
       "tag": "0024_platform_admin",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1798657885461,
+      "tag": "0025_trial_and_payment",
+      "breakpoints": true
     }
   ]
 }

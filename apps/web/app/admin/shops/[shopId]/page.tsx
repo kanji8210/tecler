@@ -5,8 +5,9 @@ import { Check, X } from "lucide-react";
 import { Stat } from "@/app/app/_dashboards/shared";
 import { Card } from "@/components/ui/card";
 import { ActionForm, ButtonForm, Field } from "@/components/form-kit";
-import { loadAdminLog, loadShopDetail, setupStage } from "@/lib/admin";
-import { reactivateShopAction, resendVerificationAction, suspendShopAction } from "../../actions";
+import { billingLabel, loadAdminLog, loadShopDetail, setupStage } from "@/lib/admin";
+import { reactivateShopAction, recordPaymentAction, resendVerificationAction, suspendShopAction } from "../../actions";
+import { billingDay, nextPaidUntil } from "@/lib/billing";
 import { kes } from "@/lib/utils";
 
 export const metadata: Metadata = { title: "Shop · Platform admin" };
@@ -45,7 +46,7 @@ export default async function AdminShop({ params }: { params: Promise<{ shopId: 
         <Link href="/admin" className="text-sm text-teal underline">All shops</Link>
         <h1 className="mt-1 font-display text-3xl font-bold">{shop.name}</h1>
         <p className="text-sm text-muted">
-          {stage.label} · signed up {when(shop.createdAt)}
+          {stage.label} · {billingLabel(shop.billing).label.toLowerCase()} · signed up {when(shop.createdAt)}
           {shop.owner ? ` · owner ${shop.owner.name}, ${shop.owner.email}` : ""}
         </p>
       </div>
@@ -72,6 +73,22 @@ export default async function AdminShop({ params }: { params: Promise<{ shopId: 
         <Stat label="Products" value={String(shop.products)} />
         <Stat label="Last sale" value={shop.lastSaleAt ? when(shop.lastSaleAt) : "None yet"} />
       </section>
+
+      <Card>
+        <h2 className="font-display text-lg font-bold">Payment</h2>
+        <p className="mt-2 text-sm text-muted">
+          {shop.billing.kind === "trial" && `On the free trial until ${billingDay(shop.billing.until)}.`}
+          {shop.billing.kind === "paid" && `Paid up to ${billingDay(shop.billing.until)}.`}
+          {shop.billing.kind === "due" && `${shop.billing.paidBefore ? "The last payment" : "The free trial"} ran out on ${billingDay(shop.billing.since)}. The owner sees a reminder, and nothing has stopped.`}
+          {" "}To correct a payment, save it again with the right date.
+        </p>
+        <ActionForm action={recordPaymentAction} submit="Record payment" pendingLabel="Saving…" className="mt-4 sm:grid-cols-3">
+          <input type="hidden" name="shopId" value={shop.id} />
+          <Field label="Amount paid (KSh)" name="amount" type="number" min={0} step="0.01" required />
+          <Field label="M-Pesa code or note" name="reference" maxLength={60} />
+          <Field label="Paid up to and including" name="until" type="date" required defaultValue={nextPaidUntil(shop.billing, now)} />
+        </ActionForm>
+      </Card>
 
       <div className="grid gap-6 lg:grid-cols-3">
         <Card>
