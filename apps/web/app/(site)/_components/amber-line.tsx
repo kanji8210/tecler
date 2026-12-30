@@ -53,7 +53,8 @@ export function AmberLine() {
       const w = page.clientWidth, h = page.clientHeight;
       el.setAttribute("viewBox", `0 0 ${w} ${h}`);
       const rule = box("rule"), beam = box("beam"), till = box("till"), pay = box("pay"), shop = box("shop"), owner = box("owner"), end = box("finale");
-      const phone = box("phone");
+      const phone = box("phone"), chart = box("chart"), order = box("order"), desk = box("desk");
+      const both = (a: Box, b: Box): Box => ({ ...a, l: Math.min(a.l, b.l), r: Math.max(a.r, b.r), b: b.b });
       // From the foot of one thing to the top of the next, never across the words in between.
       const down = (from: Box, x: number, y: number, words: Box): Pt[] => {
         const above = (from.b + words.t) / 2, below = (words.b + y) / 2;
@@ -75,7 +76,10 @@ export function AmberLine() {
         down(till, pay.cx, pay.t, box("pay-words")),
         // On a phone the customer's handset sits under the panel, so the line leaves from there.
         down(phone.t >= pay.b ? phone : pay, shop.cx, shop.t, box("offline-words")),
-        down(owner, w / 2, end.t, box("note")),
+        // Here the line becomes the stock level on the chart, and leaves again from the order.
+        down(owner, chart.l, chart.t, both(box("note"), box("order-words"))),
+        down(order, desk.cx, desk.t, box("roles-words")),
+        down(desk, w / 2, end.t, box("ready")),
       ];
       runs = routes.map((pts, i) => {
         const path = paths[i]!;
@@ -106,7 +110,7 @@ export function AmberLine() {
 
   return (
     <svg ref={svg} className="amber-line" aria-hidden="true">
-      <path /><path /><path /><path />
+      <path /><path /><path /><path /><path /><path />
     </svg>
   );
 }

@@ -37,7 +37,8 @@ export function Pay() {
   function complete(amount: number) {
     setPaidTotal(amount);
     setStep("paid");
-    dispatch({ type: "sell", amount, emptyBasket: true });
+    // With nothing scanned the scene pays for one packet of unga.
+    dispatch({ type: "sell", amount, unga: scanned ? (shop.basket.unga ?? 0) : 1, emptyBasket: true });
   }
 
   useEffect(() => {
