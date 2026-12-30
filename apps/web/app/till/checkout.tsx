@@ -22,6 +22,8 @@ interface Pending {
   redirectUrl: string | null;
 }
 
+/** Taps closer together than this are one tap. */
+const DOUBLE_TAP_MS = 400;
 const MPESA_CODE = /^[A-Z0-9]{10}$/i;
 const METHOD_LABEL: Record<string, string> = { cash: "Cash", mpesa: "M-Pesa", card: "Card", credit: "Credit" };
 
@@ -59,6 +61,8 @@ export function Checkout({
   const canPrompt = promptsOk && options.mpesaPrompt;
   const firstField = useRef<HTMLInputElement>(null);
   const completed = useRef(false);
+  /** When the last part of a mixed payment was added. */
+  const addedAt = useRef(-Infinity);
   /** M-Pesa, card and Pesapal payments already on a mixed sale: that money has left the customer. */
   const held = tenders.filter((t) => t.method !== "cash");
   const [leaving, setLeaving] = useState(false);
@@ -94,7 +98,7 @@ export function Checkout({
   function applyUpdate(request: Pending, p: Pending) {
     setPending((cur) => (cur && cur.id === p.id ? { ...cur, ...p, provider: cur.provider } : cur));
     if (p.status === "succeeded") {
-      const paidBy = p.method === "mpesa" ? "mpesa" : "card";
+      const paidBy = request.provider === "mpesa_daraja" || p.method === "mpesa" ? "mpesa" : "card";
       setTenders((ts) => ts.some((t) => t.requestId === p.id) ? ts
         : [...ts, { method: paidBy, amount: request.amount, providerRef: p.receipt ?? undefined, requestId: p.id }]);
       suggestNext([...tenders.map((t) => t.method), paidBy]);
@@ -212,12 +216,15 @@ export function Checkout({
 
   /** The one main button: adds the part being entered, and completes the sale once nothing is left to pay. */
   function finish() {
+    // The next part is offered with the rest of the total filled in, so the second half of a double tap could take it too.
+    if (performance.now() - addedAt.current < DOUBLE_TAP_MS) return;
     if (ready) return save(settled ? tenders : [whole!]);
     if (!addingPart) return;
     const next = addPayment(tenders, method === "cash"
       ? { method: "cash", amount: enteringCash.amount, change: enteringCash.change }
       : { method: method === "mpesa" ? "mpesa" : "card", amount: entering, providerRef: ref || undefined });
     if (stillDue(total, next) === 0) return save(next);
+    addedAt.current = performance.now();
     setTenders(next);
     suggestNext(next.map((t) => t.method));
   }

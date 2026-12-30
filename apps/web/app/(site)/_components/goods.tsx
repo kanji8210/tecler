@@ -1,4 +1,4 @@
-import type { ProductId } from "@/lib/shop";
+import type { ProductId } from "../_lib/shop";
 
 /** Bars of a printed barcode, drawn around the point where the beam crosses. */
 function Barcode({ x, y, w }: { x: number; y: number; w: number }) {

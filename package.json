@@ -9,7 +9,6 @@
   },
   "scripts": {
     "dev": "turbo dev --filter=@tecler/web",
-    "dev:site": "turbo dev --filter=@tecler/site",
     "build": "turbo build",
     "typecheck": "turbo typecheck",
     "test": "turbo test",

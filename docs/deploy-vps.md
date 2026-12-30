@@ -12,7 +12,7 @@ At your domain registrar, add **A records** with the server's IP address:
 | `@` | A | the server's IP |
 | `www` | A | the server's IP |
 
-Tills keep their offline data per web address, so choose the app's address once and keep it. `app.tecler.co.ke` leaves `tecler.co.ke` free for a marketing site later; until then it opens the app.
+Tills keep their offline data per web address, so choose the app's address once and keep it. The website is part of the app: visitors see it at the same address, and signed-in shops go straight to TECLER. `tecler.co.ke` forwards there.
 
 ## 2. Run the script
 

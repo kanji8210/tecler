@@ -1,7 +1,6 @@
 "use client";
 import { useState } from "react";
-import { links } from "@/lib/links";
-import { basketTotal, kes, PRODUCTS, type ProductId } from "@/lib/shop";
+import { basketTotal, kes, PRODUCTS, type ProductId } from "../_lib/shop";
 import { Goods } from "./goods";
 import { useShop } from "./shop-provider";
 
@@ -22,8 +21,8 @@ export function Hero() {
           <div className="rule" data-line="rule" />
           <p>The till for Kenyan shops. It keeps selling when the internet drops, and tells you what to reorder before you run out.</p>
           <div className="actions">
-            <a className="btn btn-amber" href={links.signUp}>Create your shop</a>
-            <a className="btn btn-line" href={links.till}>Try the till</a>
+            <a className="btn btn-amber" href="/sign-up">Create your shop</a>
+            <a className="btn btn-line" href="/till">Try the till</a>
           </div>
         </div>
 

@@ -1,6 +1,6 @@
 "use client";
 import type { CSSProperties } from "react";
-import { dayTotals, kes, MAX_WAITING, waiting } from "@/lib/shop";
+import { dayTotals, kes, MAX_WAITING, waiting } from "../_lib/shop";
 import { useShop } from "./shop-provider";
 
 /** What the next few customers spend. */
