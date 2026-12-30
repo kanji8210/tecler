@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import { cashTender, round2, stillDue } from "@tecler/core";
+import { addPayment, cashTender, round2, stillDue } from "@tecler/core";
 import { Banknote, CheckCircle2, CreditCard, Globe, Layers, Loader2, Smartphone, X, XCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input, Label } from "@/components/ui/input";
@@ -59,20 +59,24 @@ export function Checkout({
   const canPrompt = promptsOk && options.mpesaPrompt;
   const firstField = useRef<HTMLInputElement>(null);
   const completed = useRef(false);
-  /** Prompt and Pesapal payments the provider has confirmed: the customer's money is already with the shop. */
-  const confirmed = tenders.filter((t) => t.requestId);
+  /** M-Pesa, card and Pesapal payments already on a mixed sale: that money has left the customer. */
+  const held = tenders.filter((t) => t.method !== "cash");
   const [leaving, setLeaving] = useState(false);
 
   useEffect(() => {
     // The first part of a mixed payment is for the cashier to type; the next one defaults to the rest.
     setAmount(remaining && !(mixed && remaining === total) ? String(remaining) : "");
+  }, [remaining, total, mixed]);
+
+  // Changing the method keeps the amount already typed.
+  useEffect(() => {
     setCode("");
     setError("");
     firstField.current?.focus();
-  }, [remaining, total, mixed, method]);
+  }, [remaining, mixed, method]);
 
-  // Reloading or closing the till would forget a confirmed payment too.
-  const holdsMoney = confirmed.length > 0;
+  // Reloading or closing the till would forget those payments too.
+  const holdsMoney = held.length > 0;
   useEffect(() => {
     if (!holdsMoney) return;
     const warn = (e: BeforeUnloadEvent) => e.preventDefault();
@@ -80,12 +84,20 @@ export function Checkout({
     return () => window.removeEventListener("beforeunload", warn);
   }, [holdsMoney]);
 
+  /** After a part is added, offer a method the sale doesn't have yet. */
+  function suggestNext(used: string[]) {
+    const next = (["cash", "mpesa", "card"] as const).find((m) => !used.includes(m));
+    if (next) setPart(next);
+  }
+
   /** Take in what the server says about a request, adding it to the sale once it is paid. */
   function applyUpdate(request: Pending, p: Pending) {
     setPending((cur) => (cur && cur.id === p.id ? { ...cur, ...p, provider: cur.provider } : cur));
     if (p.status === "succeeded") {
+      const paidBy = p.method === "mpesa" ? "mpesa" : "card";
       setTenders((ts) => ts.some((t) => t.requestId === p.id) ? ts
-        : [...ts, { method: p.method === "mpesa" ? "mpesa" : "card", amount: request.amount, providerRef: p.receipt ?? undefined, requestId: p.id }]);
+        : [...ts, { method: paidBy, amount: request.amount, providerRef: p.receipt ?? undefined, requestId: p.id }]);
+      suggestNext([...tenders.map((t) => t.method), paidBy]);
     }
   }
 
@@ -109,25 +121,12 @@ export function Checkout({
     return n;
   };
 
-  function addCash(tendered?: number) {
-    const n = tendered ?? value();
-    if (n == null) return;
-    const cash = cashTender(remaining, n);
-    setTenders((ts) => [...ts, { method: "cash", amount: cash.amount, change: cash.change }]);
-  }
-
-  function addManual(method: "mpesa" | "card") {
-    const n = value();
-    if (n == null) return;
-    if (n > remaining + 0.005) return setError(`That's more than the ${kes(remaining)} still due.`);
-    if (method === "mpesa" && !MPESA_CODE.test(code.trim())) return setError("M-Pesa codes have 10 letters and numbers, like TLK1AB2CD3.");
-    setTenders((ts) => [...ts, { method, amount: n, providerRef: code.trim().toUpperCase() || undefined }]);
-  }
-
   async function startPrompt(provider: "mpesa_daraja" | "pesapal") {
     const n = mixed ? value() : total;
     if (n == null) return;
     if (n > remaining + 0.005) return setError(`That's more than the ${kes(remaining)} still due.`);
+    // Safaricom only takes whole shillings. A last part with cents is rounded up by the prompt itself.
+    if (provider === "mpesa_daraja" && n < remaining && !Number.isInteger(n)) return setError("M-Pesa prompts are in whole shillings. Take the cents in cash.");
     if (provider === "mpesa_daraja" && !/^(?:\+?254|0)?[17]\d{8}$/.test(phone.replace(/\s/g, ""))) return setError("Enter the customer's Safaricom number, like 0712 345 678.");
     setError("");
     const id = crypto.randomUUID();
@@ -179,18 +178,54 @@ export function Checkout({
   const changeDue = settled ? change : (whole?.change ?? 0);
   const ready = !busy && (settled || whole !== null);
 
-  function finish() {
-    if (!ready || completed.current) return;
+  // Mixed: the payment being entered counts in the totals shown, so the cashier sees where it will land before adding it.
+  const typed = amount.trim() && Number.isFinite(received) ? Math.max(0, round2(received)) : 0;
+  const entering = !mixed || settled ? 0 : busy ? pending!.amount : typed;
+  const enteringCash = cashTender(remaining, entering);
+  const enteringAmount = method === "cash" ? enteringCash.amount : entering;
+  const mixTotal = round2(paid + enteringAmount);
+  const mixChange = settled ? change : round2(change + (method === "cash" ? enteringCash.change : 0));
+  const mixLeft = round2(total - mixTotal);
+
+  const methodLabel = methods.find((m) => m.id === method)!.label;
+  const ref = code.trim().toUpperCase();
+  const waitingOnPrompt = pending !== null && pending.status !== "succeeded";
+  /** Why the part being entered can't be added yet, for the button; null when it can. */
+  function partProblem(): string | null {
+    if (busy) return "Waiting for payment";
+    if (waitingOnPrompt || entering <= 0) return `${kes(remaining)} still due`;
+    if (mixLeft < 0) return `${kes(-mixLeft)} too much`;
+    if (method === "pesapal") return "Waiting for Pesapal payment";
+    if (method === "mpesa" && !MPESA_CODE.test(ref)) return canPrompt ? "Send the prompt first" : "Type the M-Pesa code";
+    if (method === "mpesa" && tenders.some((t) => t.providerRef === ref)) return "This M-Pesa code is already added";
+    return null;
+  }
+  const problem = mixed && !settled ? partProblem() : null;
+  const addingPart = mixed && !settled && problem === null;
+  const canFinish = ready || addingPart;
+
+  function save(payments: TenderPayment[]) {
+    if (completed.current) return;
     completed.current = true; // A double tap must not save the sale twice.
-    onComplete(settled ? tenders : [whole!]);
+    onComplete(payments);
   }
 
-  const finishLabel = ready
-    ? changeDue > 0 ? `Complete sale · give ${kes(changeDue)} change` : "Complete sale"
-    : mixed ? `${kes(remaining)} still due`
-    : method === "cash" ? `Cash is ${kes(cash.short)} short`
-    : method === "mpesa" ? "Waiting for M-Pesa payment"
-    : "Waiting for payment";
+  /** The one main button: adds the part being entered, and completes the sale once nothing is left to pay. */
+  function finish() {
+    if (ready) return save(settled ? tenders : [whole!]);
+    if (!addingPart) return;
+    const next = addPayment(tenders, method === "cash"
+      ? { method: "cash", amount: enteringCash.amount, change: enteringCash.change }
+      : { method: method === "mpesa" ? "mpesa" : "card", amount: entering, providerRef: ref || undefined });
+    if (stillDue(total, next) === 0) return save(next);
+    setTenders(next);
+    suggestNext(next.map((t) => t.method));
+  }
+
+  const giveChange = (n: number) => (n > 0 ? ` · give ${kes(n)} change` : "");
+  const finishLabel = ready ? `Complete sale${giveChange(changeDue)}`
+    : addingPart ? (mixLeft === 0 ? `Complete sale${giveChange(mixChange)}` : `Add ${methodLabel} ${kes(enteringAmount)}`)
+    : problem ?? (method === "cash" ? `Cash is ${kes(cash.short)} short` : method === "mpesa" ? "Waiting for M-Pesa payment" : "Waiting for payment");
 
   return (
     <div role="dialog" aria-modal="true" aria-labelledby="checkout-title" className="fixed inset-0 z-50 flex items-end justify-center bg-ink/40 p-0 sm:items-center sm:p-4">
@@ -206,9 +241,9 @@ export function Checkout({
         {leaving && (
           <div role="alertdialog" aria-labelledby="leaving-title" aria-describedby="leaving-text" className="flex flex-col gap-3 rounded-xl border border-red-700 p-4">
             <div>
-              <p id="leaving-title" className="font-semibold text-red-700">The customer has already paid {kes(round2(confirmed.reduce((sum, t) => sum + t.amount, 0)))}</p>
+              <p id="leaving-title" className="font-semibold text-red-700">The customer has already paid {kes(round2(held.reduce((sum, t) => sum + t.amount, 0)))}</p>
               <p id="leaving-text" className="text-sm">
-                {confirmed.map((t) => `${METHOD_LABEL[t.method]}${t.providerRef ? ` ${t.providerRef}` : ""}`).join(", ")}. If you close now, this payment won&apos;t be on any sale and you will have to refund it or sort it out by hand.
+                {held.map((t) => `${METHOD_LABEL[t.method]}${t.providerRef ? ` ${t.providerRef}` : ""}`).join(", ")}. If you close now, this payment won&apos;t be on any sale and you will have to refund it or sort it out by hand.
               </p>
             </div>
             <div className="flex flex-wrap gap-2">
@@ -218,49 +253,63 @@ export function Checkout({
           </div>
         )}
 
-        <div className="grid grid-cols-3 gap-2 rounded-xl bg-mist p-3 text-center">
+        {!mixed && <div className="grid grid-cols-3 gap-2 rounded-xl bg-mist p-3 text-center">
           <div><p className="text-xs text-muted">Total</p><p className="font-display text-lg font-bold tabular-nums">{kes(total)}</p></div>
-          {mixed || settled
+          {settled
             ? <div><p className="text-xs text-muted">Paid</p><p className="font-semibold tabular-nums">{kes(paid)}</p></div>
             : <div><p className="text-xs text-muted">{method === "cash" ? "Cash received" : "To charge"}</p><p className="font-semibold tabular-nums">{kes(method === "cash" ? cash.amount + cash.change : total)}</p></div>}
-          {mixed && !settled
-            ? <div><p className="text-xs text-muted">Still due</p><p className="font-semibold tabular-nums">{kes(remaining)}</p></div>
-            : <div><p className="text-xs text-muted">Change</p><p className={cn("font-semibold tabular-nums", changeDue > 0 && "text-teal")}>{kes(changeDue)}</p></div>}
-        </div>
+          <div><p className="text-xs text-muted">Change</p><p className={cn("font-semibold tabular-nums", changeDue > 0 && "text-teal")}>{kes(changeDue)}</p></div>
+        </div>}
 
-        {tenders.length > 0 && (
-          <ul className="flex flex-col gap-1.5" aria-label="Payments so far">
-            {tenders.map((t, i) => (
-              <li key={i} className="flex items-center justify-between rounded-lg border border-line px-3 py-2 text-sm">
-                <span>
-                  <span className="font-medium">{METHOD_LABEL[t.method]}</span>
-                  {t.providerRef && <span className="text-muted"> · {t.providerRef}</span>}
-                  {t.change ? <span className="text-muted"> · change {kes(t.change)}</span> : null}
-                </span>
-                <span className="flex items-center gap-2">
-                  <span className="font-semibold tabular-nums">{kes(t.amount)}</span>
-                  {t.requestId ? (
-                    <CheckCircle2 size={16} className="text-teal" aria-label="Confirmed" />
-                  ) : (
-                    <button type="button" className="text-muted hover:text-red-700" aria-label={`Remove ${METHOD_LABEL[t.method]} ${kes(t.amount)}`} onClick={() => setTenders((ts) => ts.filter((_, j) => j !== i))}><X size={16} /></button>
-                  )}
-                </span>
-              </li>
-            ))}
-          </ul>
+        {(mixed || tenders.length > 0) && (
+          <div className="shrink-0 overflow-hidden rounded-xl border border-line text-sm">
+            <ul aria-label="Payments so far" className="divide-y divide-line">
+              {tenders.map((t, i) => (
+                <li key={i} className="flex items-center justify-between px-3 py-2">
+                  <span>
+                    <span className="font-medium">{METHOD_LABEL[t.method]}</span>
+                    {t.providerRef && <span className="text-muted"> · {t.providerRef}</span>}
+                    {t.change ? <span className="text-muted"> · change {kes(t.change)}</span> : null}
+                  </span>
+                  <span className="flex items-center gap-2">
+                    <span className="font-semibold tabular-nums">{kes(t.amount)}</span>
+                    {t.requestId ? (
+                      <CheckCircle2 size={16} className="text-teal" aria-label="Confirmed" />
+                    ) : (
+                      <button type="button" className="text-muted hover:text-red-700" aria-label={`Remove ${METHOD_LABEL[t.method]} ${kes(t.amount)}`} onClick={() => setTenders((ts) => ts.filter((_, j) => j !== i))}><X size={16} /></button>
+                    )}
+                  </span>
+                </li>
+              ))}
+              {mixed && !settled && (
+                <li className="flex items-center justify-between py-2 pl-3 pr-9 text-teal">
+                  <span><span className="font-medium">{methodLabel}</span> · {busy ? "waiting" : "adding now"}</span>
+                  <span className="font-semibold tabular-nums">{kes(enteringAmount)}</span>
+                </li>
+              )}
+            </ul>
+            {mixed && (
+              <dl className="grid grid-cols-[1fr_auto] gap-y-1 border-t border-line bg-mist py-2 pl-3 pr-9">
+                <dt className="font-semibold">Total of payments</dt><dd className="text-right font-semibold tabular-nums">{kes(mixTotal)}</dd>
+                <dt className="font-display text-base font-bold">Sale total</dt><dd className="text-right font-display text-base font-bold tabular-nums">{kes(total)}</dd>
+                <dt className={cn(mixLeft < 0 ? "text-red-700" : "text-muted")}>{mixLeft < 0 ? "Too much by" : mixLeft === 0 && mixChange > 0 ? "Change" : "Left to pay"}</dt>
+                <dd className={cn("text-right tabular-nums", mixLeft < 0 ? "font-semibold text-red-700" : "text-muted")}>{kes(mixLeft === 0 && mixChange > 0 ? mixChange : Math.abs(mixLeft))}</dd>
+              </dl>
+            )}
+          </div>
         )}
 
         {!settled && (
           <>
-            <div role="tablist" aria-label="How the customer pays" className="grid auto-cols-fr grid-flow-col gap-2">
+            {/* Once a mixed sale has a payment it stays mixed, so the choice makes way for the next part. */}
+            {tenders.length === 0 && <div role="tablist" aria-label="How the customer pays" className="grid auto-cols-fr grid-flow-col gap-2">
               {modes.map((m) => (
-                // Once a mixed sale has a payment, finish it or remove the payment before paying one way.
-                <button key={m.id} type="button" role="tab" aria-selected={mode === m.id} disabled={busy || (tenders.length > 0 && m.id !== "mixed")} onClick={() => { setMode(m.id); setPending(null); }}
+                <button key={m.id} type="button" role="tab" aria-selected={mode === m.id} disabled={busy} onClick={() => { setMode(m.id); setPending(null); }}
                   className={cn("flex min-h-14 flex-col items-center justify-center gap-1 rounded-xl border text-sm font-semibold disabled:opacity-50", mode === m.id ? "border-teal bg-teal text-white" : "border-line hover:border-teal")}>
                   <m.icon size={18} aria-hidden="true" />{m.label}
                 </button>
               ))}
-            </div>
+            </div>}
 
             {mixed && (
               <div role="radiogroup" aria-label="Method for this payment" className="flex flex-wrap items-center gap-2">
@@ -300,7 +349,7 @@ export function Checkout({
                 {(mixed || method === "cash") && (
                   <div className="flex flex-col gap-1.5">
                     <Label htmlFor="tender-amount">{method === "cash" ? "Cash received" : "Amount"}</Label>
-                    <Input id="tender-amount" ref={firstField} type="number" inputMode="decimal" min={0} step="any" value={amount} onFocus={(e) => e.target.select()} onChange={(e) => setAmount(e.target.value)} />
+                    <Input id="tender-amount" ref={firstField} type="number" inputMode="decimal" min={0} step="any" value={amount} onFocus={(e) => e.target.select()} onChange={(e) => { setAmount(e.target.value); setError(""); }} />
                   </div>
                 )}
 
@@ -308,10 +357,9 @@ export function Checkout({
                   <>
                     {(!mixed || tenders.length > 0) && (
                       <div className="flex flex-wrap gap-2">
-                        {quickCash.map((v) => <Button key={v} variant="outline" size="sm" onClick={() => (mixed ? addCash(v) : setAmount(String(v)))}>{v === remaining ? "Exact" : kes(v)}</Button>)}
+                        {quickCash.map((v) => <Button key={v} variant="outline" size="sm" onClick={() => setAmount(String(v))}>{v === remaining ? "Exact" : kes(v)}</Button>)}
                       </div>
                     )}
-                    {mixed && <Button size="lg" onClick={() => addCash()}><Banknote size={18} aria-hidden="true" />Add cash</Button>}
                   </>
                 )}
 
@@ -321,18 +369,18 @@ export function Checkout({
                       <Label htmlFor="tender-phone">Customer&apos;s M-Pesa number</Label>
                       <Input id="tender-phone" type="tel" inputMode="tel" autoComplete="off" placeholder="0712 345 678" disabled={!canPrompt} aria-describedby={canPrompt ? undefined : "prompt-off"} className="disabled:bg-mist" value={phone} onChange={(e) => { setPhone(e.target.value); setError(""); }} />
                     </div>
-                    <Button size="lg" variant="accent" disabled={!canPrompt} onClick={() => startPrompt("mpesa_daraja")}><Smartphone size={18} aria-hidden="true" />{mixed ? "Send M-Pesa prompt" : `Send prompt for ${kes(total)}`}</Button>
+                    <Button size="lg" variant="accent" disabled={!canPrompt} onClick={() => startPrompt("mpesa_daraja")}><Smartphone size={18} aria-hidden="true" />Send prompt{mixed && entering <= 0 ? "" : ` for ${kes(mixed ? entering : total)}`}</Button>
                     {canPrompt ? (
                       <details className="text-sm">
                         <summary className="cursor-pointer text-muted">Customer already paid to the till? Type the code</summary>
-                        <ManualCode code={code} setCode={setCode} onAdd={mixed ? () => addManual("mpesa") : undefined} />
+                        <ManualCode code={code} setCode={setCode} />
                       </details>
                     ) : (
                       <div>
                         <p id="prompt-off" className="text-sm text-muted">
                           {!live ? "Sign in to send prompts." : !online ? "Prompts need the internet." : "To send prompts, the owner connects M-Pesa in Settings > Integrations."} For now, ask the customer to pay to your till and type the code from their SMS.
                         </p>
-                        <ManualCode code={code} setCode={setCode} onAdd={mixed ? () => addManual("mpesa") : undefined} />
+                        <ManualCode code={code} setCode={setCode} />
                       </div>
                     )}
                   </>
@@ -344,7 +392,6 @@ export function Checkout({
                       <Label htmlFor="tender-code">Approval code from the card machine (optional)</Label>
                       <Input id="tender-code" value={code} onChange={(e) => setCode(e.target.value)} placeholder="123456" />
                     </div>
-                    {mixed && <Button size="lg" onClick={() => addManual("card")}><CreditCard size={18} aria-hidden="true" />Add card payment</Button>}
                     {options.pesapal && <p className="text-xs text-muted">No card machine? Use Pesapal to take the card online.</p>}
                   </>
                 )}
@@ -365,17 +412,12 @@ export function Checkout({
           </>
         )}
 
-        <Button size="lg" disabled={!ready} onClick={finish} className="min-h-14 text-base">{finishLabel}</Button>
+        <Button size="lg" disabled={!canFinish} onClick={finish} className="min-h-14 text-base">{finishLabel}</Button>
       </div>
     </div>
   );
 }
 
-function ManualCode({ code, setCode, onAdd }: { code: string; setCode: (v: string) => void; /** Adds the code as one part of a mixed payment. Without it, the code is for the whole sale. */ onAdd?: () => void }) {
-  return (
-    <div className="mt-2 flex gap-2">
-      <Input aria-label="M-Pesa code" value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} placeholder="TLK1AB2CD3" maxLength={10} />
-      {onAdd && <Button variant="outline" onClick={onAdd}>Add</Button>}
-    </div>
-  );
+function ManualCode({ code, setCode }: { code: string; setCode: (v: string) => void }) {
+  return <Input className="mt-2" aria-label="M-Pesa code" value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} placeholder="TLK1AB2CD3" maxLength={10} />;
 }
