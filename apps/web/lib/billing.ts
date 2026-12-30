@@ -75,11 +75,15 @@ export function discountEnd(s: BillingState, months: number | null, now = new Da
   return months === null ? null : endOfDay(addMonths(nextStart(s, now), months));
 }
 
+/** The month's price before any discount. */
+export const planPrice = (backup: boolean) => (backup ? BACKUP_MONTHLY_PRICE : MONTHLY_PRICE);
+
 /** The next month's price, and the discount in it if it still applies. */
-export function nextPrice(s: BillingState, discount: Discount | null, now = new Date()): { price: number; discount: Discount | null } {
+export function nextPrice(s: BillingState, discount: Discount | null, now = new Date(), backup = false): { price: number; discount: Discount | null } {
   // Counting by calendar month can start the first full-price month a few days early (31 Jan, 28 Feb, 28 Mar).
   const start = nextStart(s, now).getTime() + 4 * DAY;
-  if (!discount || (discount.endsAt && start >= discount.endsAt.getTime())) return { price: MONTHLY_PRICE, discount: null };
-  const off = discount.percentOff !== null ? Math.round((MONTHLY_PRICE * discount.percentOff) / 100) : (discount.amountOff ?? 0);
-  return { price: Math.max(0, MONTHLY_PRICE - off), discount };
+  const full = planPrice(backup);
+  if (!discount || (discount.endsAt && start >= discount.endsAt.getTime())) return { price: full, discount: null };
+  const off = discount.percentOff !== null ? Math.round((full * discount.percentOff) / 100) : (discount.amountOff ?? 0);
+  return { price: Math.max(0, full - off), discount };
 }

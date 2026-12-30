@@ -1,20 +1,12 @@
-import { timingSafeEqual } from "node:crypto";
 import { NextResponse } from "next/server";
 import { branches, getDb, hasDatabase, orgSettings, organization, withTenant } from "@tecler/db";
 import { hasFeature } from "@tecler/module-analytics";
 import { refreshForecasts } from "@tecler/module-analytics/server";
 import { effectivePlan, type Plan } from "@tecler/platform";
+import { authorised } from "@/lib/cron";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 300;
-
-function authorised(req: Request) {
-  const secret = process.env.CRON_SECRET;
-  if (!secret) return false;
-  const got = Buffer.from(req.headers.get("authorization") ?? "");
-  const want = Buffer.from(`Bearer ${secret}`);
-  return got.length === want.length && timingSafeEqual(got, want);
-}
 
 /** Nightly: rebuild demand forecasts for every branch of every shop whose plan includes them. */
 export async function GET(req: Request) {

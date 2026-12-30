@@ -50,6 +50,16 @@ Deploy (or push to `main`). The web app's build runs `pnpm --filter @tecler/db m
 
 The nightly forecast job in `apps/web/vercel.json` is picked up automatically as a Vercel Cron Job.
 
+## 5. Turn on shop backups (the KSh 12,000 plan)
+
+1. Open the project, then **Storage → Create Storage → Blob**, and set the access to **Private**. These files hold shops' records, and a public store won't work.
+2. Connect it to **Production**. Vercel adds `BLOB_STORE_ID` by itself, so there is no key to copy.
+3. Check that `CRON_SECRET` is set for Production, then redeploy.
+
+The Pricing page and **Settings → Plan and payment** offer the plan as soon as the store is connected. `/api/cron/backups` runs every night after 01:00 Nairobi time, saves a zip of spreadsheets for each shop on the plan and deletes copies older than 30 days. A shop's page in `/admin` shows its last copy and warns when there is none from the last two days; the function log says why.
+
+These copies are for shop owners to download. They can't be loaded back into TECLER yet, and they don't replace Neon's own point-in-time restore for the whole database.
+
 ## How shop isolation works on Vercel
 
 Neon's owner role (`neondb_owner`) can bypass row-level security. So the app never reads shop data as that role:

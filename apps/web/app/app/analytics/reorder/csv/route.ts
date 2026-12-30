@@ -2,15 +2,11 @@ import { NextResponse } from "next/server";
 import { hasFeature } from "@tecler/module-analytics";
 import { reorderList } from "@tecler/module-analytics/server";
 import { analyticsAccess, loadPerformance, scope } from "@/lib/analytics";
+import { cell } from "@/lib/csv";
 import { can, loadShop } from "@/lib/session";
 
 export const dynamic = "force-dynamic";
 
-const cell = (v: unknown) => {
-  const s = v == null ? "" : String(v);
-  // Quote everything and defuse spreadsheet formulas.
-  return `"${(/^[=+\-@]/.test(s) ? `'${s}` : s).replace(/"/g, '""')}"`;
-};
 
 export async function GET(req: Request) {
   const shop = await loadShop();

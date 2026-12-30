@@ -1,8 +1,10 @@
 "use server";
 import { revalidatePath } from "next/cache";
+import { after } from "next/server";
 import { eq, getDb, organization, user } from "@tecler/db";
 import type { ActionState } from "@/components/form-kit";
 import { logAdmin, requireSuperAdmin } from "@/lib/admin";
+import { firstBackup, setBackupPlan } from "@/lib/backups";
 import { billingDay, endOfDay } from "@/lib/billing";
 import { getAuth } from "@/lib/auth";
 import { kes } from "@/lib/utils";
@@ -62,6 +64,19 @@ export async function recordPaymentAction(_: ActionState, form: FormData): Promi
   await logAdmin(admin, "shop.paid", { orgId: shop.id, data: { reason, amount, reference, until: until.toISOString() } });
   refresh(shop.id);
   return { ok: `${shop.name} is paid up to ${billingDay(until)}.` };
+}
+
+export async function setBackupPlanAction(_: ActionState, form: FormData): Promise<ActionState> {
+  const admin = await requireSuperAdmin();
+  const shop = await findShop(text(form, "shopId"));
+  if (!shop) return { error: "That shop doesn't exist any more." };
+  const on = text(form, "on") === "true";
+  const problem = await setBackupPlan(shop.id, on, admin.id);
+  if (problem) return { error: problem };
+  await logAdmin(admin, on ? "shop.backup_on" : "shop.backup_off", { orgId: shop.id });
+  if (on) after(() => firstBackup(shop.id, shop.name));
+  refresh(shop.id);
+  return { ok: on ? "Backup is on." : "Backup is off. Saved copies stay for 30 days." };
 }
 
 /** Send a person in a shop their confirm-email link again. */
