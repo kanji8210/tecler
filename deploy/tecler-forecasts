@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+# Rebuilds demand forecasts (the job Vercel Cron runs on Vercel).
+set -euo pipefail
+secret=$(sed -n 's/^CRON_SECRET=//p' /etc/tecler/tecler.env)
+# Header from stdin, so the secret never shows in the process list.
+printf 'Authorization: Bearer %s' "$secret" | curl -fsS --max-time 1800 -H @- http://127.0.0.1:3000/api/cron/analytics
+echo
