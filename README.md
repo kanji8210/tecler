@@ -46,6 +46,7 @@ pnpm install
 cp .env.example apps/web/.env.local   # then fill in DATABASE_URL and BETTER_AUTH_SECRET
 pnpm db:migrate                       # creates the tables and security policies
 pnpm dev                              # http://localhost:3000
+pnpm dev:site                         # the public website, http://localhost:3001
 pnpm test                             # unit and database tests (database tests use in-memory PGlite)
 ```
 
@@ -57,6 +58,7 @@ See [docs/database.md](docs/database.md) for the database role setup, and [docs/
 
 ```
 apps/web            Next.js app: back office, till, API routes, service worker
+apps/site           Public website for tecler.co.ke, built to plain files. Its links go to the app
 apps/hub            TECLER Hub for the shop PC (first test: can browser tills reach it over Wi-Fi)
 modules/pos         Sales, payments, invoice numbers, sync
 modules/inventory   Products, stock ledger, stock levels
