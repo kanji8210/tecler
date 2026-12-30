@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { CalendarClock } from "lucide-react";
 import { billingDay, needsReminder, type BillingState } from "@/lib/billing";
 
@@ -14,7 +15,7 @@ export function BillingBanner({ state }: { state: BillingState }) {
   return (
     <div role="status" className="mb-6 flex items-start gap-3 rounded-2xl border border-amber/60 bg-amber/10 p-4 sm:items-center">
       <CalendarClock aria-hidden="true" className="shrink-0 text-teal-deep" size={22} />
-      <p className="flex-1 text-sm"><span className="font-semibold">{title}</span> {text}</p>
+      <p className="flex-1 text-sm"><span className="font-semibold">{title}</span> {text} <Link href="/app/settings/plan" className="whitespace-nowrap text-teal underline">See plan and payment</Link></p>
     </div>
   );
 }

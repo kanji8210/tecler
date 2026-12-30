@@ -29,6 +29,7 @@ export default async function AdminLayout({ children }: { children: ReactNode })
       label: "Platform",
       items: [
         { label: "All shops", href: "/admin", icon: "LayoutDashboard" },
+        { label: "Coupons", href: "/admin/coupons", icon: "Tags" },
         { label: "Activity", href: "/admin/activity", icon: "ScrollText" },
       ],
     },

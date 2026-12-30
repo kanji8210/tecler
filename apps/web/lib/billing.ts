@@ -40,9 +40,46 @@ export function endOfDay(day: string): Date | null {
   return !Number.isNaN(d.getTime()) && dateField(d) === day ? d : null;
 }
 
-/** A month after the time a shop already has, or after today if that has run out. The 31st becomes the last day of a shorter month. */
-export function nextPaidUntil(s: BillingState, now = new Date()): string {
-  const [y, m, d] = dateField(s.kind === "due" ? now : s.until).split("-").map(Number) as [number, number, number];
-  const lastDay = new Date(Date.UTC(y, m + 1, 0)).getUTCDate();
-  return new Date(Date.UTC(y, m, Math.min(d, lastDay))).toISOString().slice(0, 10);
+/** The same day `n` months later, as YYYY-MM-DD in Nairobi. The 31st becomes the last day of a shorter month. */
+function addMonths(from: Date, n: number): string {
+  const [y, m, d] = dateField(from).split("-").map(Number) as [number, number, number];
+  const lastDay = new Date(Date.UTC(y, m - 1 + n + 1, 0)).getUTCDate();
+  return new Date(Date.UTC(y, m - 1 + n, Math.min(d, lastDay))).toISOString().slice(0, 10);
+}
+
+/** When the month a shop pays for next begins: after the time it already has, or now if that has run out. */
+const nextStart = (s: BillingState, now: Date) => (s.kind === "due" ? now : s.until);
+
+export const nextPaidUntil = (s: BillingState, now = new Date()): string => addMonths(nextStart(s, now), 1);
+
+/** What a shop pays a month, in KSh. */
+export const MONTHLY_PRICE = 10_000;
+export const BACKUP_MONTHLY_PRICE = 12_000;
+
+export interface Discount {
+  code: string;
+  percentOff: number | null;
+  amountOff: number | null;
+  /** Months that start before this are discounted. Empty means always. */
+  endsAt: Date | null;
+}
+
+/** "20% off" or "KSh 2,000 off". */
+export const discountText = (d: Pick<Discount, "percentOff" | "amountOff">) =>
+  d.percentOff !== null ? `${d.percentOff}% off` : `${ksh(d.amountOff ?? 0)} off`;
+
+export const ksh = (n: number) => `KSh ${n.toLocaleString("en-KE")}`;
+
+/** The end of a discount that covers a shop's next `months` months, or null for one without an end. */
+export function discountEnd(s: BillingState, months: number | null, now = new Date()): Date | null {
+  return months === null ? null : endOfDay(addMonths(nextStart(s, now), months));
+}
+
+/** The next month's price, and the discount in it if it still applies. */
+export function nextPrice(s: BillingState, discount: Discount | null, now = new Date()): { price: number; discount: Discount | null } {
+  // Counting by calendar month can start the first full-price month a few days early (31 Jan, 28 Feb, 28 Mar).
+  const start = nextStart(s, now).getTime() + 4 * DAY;
+  if (!discount || (discount.endsAt && start >= discount.endsAt.getTime())) return { price: MONTHLY_PRICE, discount: null };
+  const off = discount.percentOff !== null ? Math.round((MONTHLY_PRICE * discount.percentOff) / 100) : (discount.amountOff ?? 0);
+  return { price: Math.max(0, MONTHLY_PRICE - off), discount };
 }

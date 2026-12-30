@@ -82,6 +82,35 @@ export const platformAudit = core.table(
   (t) => [index("platform_audit_at_idx").on(t.at), index("platform_audit_org_idx").on(t.orgId, t.at)],
 );
 
+/** Discount codes for TECLER itself, made by platform admins. Takes off a percentage or an amount in KSh, never both. */
+export const coupons = core.table("coupons", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  /** Stored in capitals. */
+  code: text("code").notNull().unique(),
+  percentOff: integer("percent_off"),
+  amountOff: integer("amount_off"),
+  /** How many months a shop keeps the discount. Empty means for as long as it stays. */
+  months: integer("months"),
+  /** After this, no new shop can use the code. Shops already on it keep their discount. */
+  expiresAt: timestamp("expires_at", { withTimezone: true }),
+  maxShops: integer("max_shops"),
+  active: boolean("active").notNull().default(true),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** Which shop used which code. A shop can use each code once. */
+export const couponRedemptions = core.table(
+  "coupon_redemptions",
+  {
+    orgId: text("org_id").notNull().references(() => organization.id, { onDelete: "cascade" }),
+    couponId: uuid("coupon_id").notNull().references(() => coupons.id),
+    redeemedAt: timestamp("redeemed_at", { withTimezone: true }).notNull().defaultNow(),
+    /** Months that start before this get the discount. Empty means always. */
+    endsAt: timestamp("ends_at", { withTimezone: true }),
+  },
+  (t) => [primaryKey({ columns: [t.orgId, t.couponId] })],
+);
+
 /** Departments, like Odoo's: a tree (Sales floor > Tills), each with an optional manager. */
 export const departments = core.table(
   "departments",

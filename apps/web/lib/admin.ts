@@ -322,7 +322,7 @@ export function filterShops(shops: ShopSummary[], q: string, filter: ShopFilter,
   });
 }
 
-export type AdminAction = "shop.suspend" | "shop.reactivate" | "shop.paid" | "user.resend_verification";
+export type AdminAction = "shop.suspend" | "shop.reactivate" | "shop.paid" | "coupon.create" | "coupon.on" | "coupon.off" | "user.resend_verification";
 
 /** Writes what a platform admin did to the platform log. Outside any shop transaction on purpose. */
 export async function logAdmin(
@@ -353,6 +353,9 @@ const ADMIN_TEXT: Record<string, string> = {
   "shop.suspend": "Paused the shop",
   "shop.reactivate": "Switched the shop back on",
   "shop.paid": "Recorded a payment",
+  "coupon.create": "Made a coupon",
+  "coupon.on": "Switched a coupon on",
+  "coupon.off": "Switched a coupon off",
   "user.resend_verification": "Sent the confirm-email link again",
 };
 

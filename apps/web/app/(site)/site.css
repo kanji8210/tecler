@@ -271,6 +271,21 @@ html:has(.day), html:has(.day) body { background: #f5f7f6; }
   .areas dt { font-weight: 600; font-size: 18px; }
   .areas dd { margin: 4px 0 0; color: var(--grey); }
 
+  .plans { display: grid; grid-template-columns: 1fr 1fr; gap: 0 88px; padding-bottom: 72px; }
+  .plans section { display: flex; flex-direction: column; align-items: flex-start; padding-block: 28px 32px; border-top: 6px solid var(--amber); }
+  .plans section + section { border-top: 6px dashed #b8c5c2; }
+  .plans h2 { font-size: 26px; }
+  .plans .price { margin-top: 18px; font: 700 clamp(44px, 5.500vw, 76px)/1 var(--display); letter-spacing: -0.020em; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .plans .price small { display: block; margin-top: 10px; font: 400 18px/1.400 var(--font-inter), system-ui, sans-serif; letter-spacing: 0; color: var(--grey); }
+  .plans section > p:not(.price, .soon) { margin: 22px 0 28px; max-width: 42ch; font-size: 18px; }
+  .plans .btn, .plans .soon { margin-top: auto; }
+  .plans .soon { padding-block: 12px; font-weight: 600; color: var(--grey); }
+  .terms { padding-bottom: 120px; }
+  .terms h2 { margin-bottom: 24px; font-size: 32px; }
+  .terms dl { display: grid; grid-template-columns: 1fr 1fr; gap: 28px 88px; margin: 0; }
+  .terms dt { font-weight: 600; font-size: 18px; }
+  .terms dd { margin: 4px 0 0; max-width: 54ch; color: var(--grey); }
+
   .help { display: grid; grid-template-columns: 240px minmax(0, 760px); gap: 48px 88px; padding-bottom: 130px; }
   .help > nav ul { position: sticky; top: 24px; margin: 0; padding: 0; list-style: none; }
   .help > nav li { break-inside: avoid; }
@@ -323,6 +338,8 @@ html:has(.day), html:has(.day) body { background: #f5f7f6; }
     .roles-grid { grid-template-columns: minmax(0, 1fr); gap: 72px; }
     .desk { width: 100%; max-width: 500px; margin-inline: auto; }
     .ready-grid { grid-template-columns: minmax(0, 1fr); }
+    .plans, .terms dl { grid-template-columns: minmax(0, 1fr); }
+    .plans { gap: 24px; }
     .steps li, .areas section { grid-template-columns: minmax(0, 1fr); }
     .steps .have { grid-column: 1; }
     .help { grid-template-columns: minmax(0, 1fr); }

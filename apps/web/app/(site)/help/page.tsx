@@ -39,6 +39,8 @@ const TOPICS = [
   ] },
   { id: "account", name: "Your account", questions: [
     ["I forgot my password.", "Choose Forgot password on the sign-in page. We email you a link that works for one hour."],
+    ["What does TECLER cost?", "KSh 10,000 a month for the whole shop, after 14 free days. The Pricing page has the details."],
+    ["Where do I put my discount code?", "In the back office, under Settings, Plan and payment."],
     ["Can I bring my products from another system?", "Yes. Export them, save the sheet as CSV and import it under Products. A sample sheet is there to follow."],
   ] },
 ];

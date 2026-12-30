@@ -10,6 +10,7 @@ const TODAY = [
   "Products brought in from Excel",
 ];
 const NEXT = [
+  ["Nightly backup for each shop", "A copy of your own records every night, on the KSh 12,000 plan."],
   ["KRA eTIMS signing", "Until it is switched on, TECLER keeps each sale and marks it as waiting for KRA."],
   ["Stock takes", "Count sheets, with the differences for you to approve."],
   ["Transfers between branches", "With a note that follows the goods."],
