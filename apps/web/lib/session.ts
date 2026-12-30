@@ -44,6 +44,13 @@ function planOverride(): Plan | null {
 /** "suspended": a TECLER platform admin paused the whole shop. */
 export type ShopProblem = "no_database" | "signed_out" | "no_shop" | "disabled" | "suspended";
 
+/** Whether this browser is signed in. If that can't be checked, say no: the website must open even when the database is down. */
+export async function isSignedIn(): Promise<boolean> {
+  if (!hasDatabase()) return false;
+  const h = await headers();
+  return getAuth().api.getSession({ headers: h }).then(Boolean, () => false);
+}
+
 /** The signed-in user and their active shop, or why there isn't one. */
 export async function loadShop(): Promise<ShopContext | ShopProblem> {
   if (!hasDatabase()) return "no_database";

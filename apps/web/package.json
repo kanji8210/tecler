@@ -7,7 +7,8 @@
     "dev": "next dev",
     "build": "pnpm --filter @tecler/db migrate:auto && next build",
     "start": "next start",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
   },
   "dependencies": {
     "@radix-ui/react-slot": "^1.5.3",
@@ -45,6 +46,7 @@
     "esbuild": "^0.28.2",
     "serwist": "^9.6.0",
     "tailwindcss": "^4.3.5",
-    "typescript": "^5.9.3"
+    "typescript": "^5.9.3",
+    "vitest": "^2.1.0"
   }
 }

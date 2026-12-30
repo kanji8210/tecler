@@ -1,6 +1,6 @@
 "use client";
 import { createContext, useContext, useEffect, useReducer, type Dispatch, type ReactNode } from "react";
-import { shopReducer, START, waiting, type Action, type Shop } from "@/lib/shop";
+import { shopReducer, START, waiting, type Action, type Shop } from "../_lib/shop";
 
 const Ctx = createContext<{ shop: Shop; dispatch: Dispatch<Action> } | null>(null);
 

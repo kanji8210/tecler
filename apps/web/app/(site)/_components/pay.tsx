@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import { cashTender, stillDue } from "@tecler/core";
-import { basketTotal, kes, PRODUCTS } from "@/lib/shop";
+import { basketTotal, kes, PRODUCTS } from "../_lib/shop";
 import { useShop } from "./shop-provider";
 
 type Method = "mpesa" | "cash" | "card" | "mixed";
