@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { getDb, withTenant } from "@tecler/db";
 import { listSales, methodLabel, salesBreakdown } from "@tecler/module-pos/reports";
 import { GROUP_LABEL, salesScope } from "@/lib/sales";
+import { cell } from "@/lib/csv";
 import { can, loadShop } from "@/lib/session";
 
 export const dynamic = "force-dynamic";
@@ -9,11 +10,6 @@ export const dynamic = "force-dynamic";
 /** Most rows one export returns; narrow the dates for more. */
 const MAX_ROWS = 5000;
 
-const cell = (v: unknown) => {
-  const s = v == null ? "" : String(v);
-  // Quote everything and defuse spreadsheet formulas.
-  return `"${(/^[=+\-@]/.test(s) ? `'${s}` : s).replace(/"/g, '""')}"`;
-};
 const money = (v: number) => v.toFixed(2);
 
 export async function GET(req: Request) {

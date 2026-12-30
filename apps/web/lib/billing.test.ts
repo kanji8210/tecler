@@ -50,5 +50,7 @@ describe("billing", () => {
     expect(nextPrice(trial, { code: "X", percentOff: null, amountOff: 1500, endsAt: null }, now).price).toBe(8500);
     expect(nextPrice(trial, { code: "X", percentOff: null, amountOff: 99999, endsAt: null }, now).price).toBe(0);
     expect(nextPrice(trial, null, now).price).toBe(10000);
+    expect(nextPrice(trial, null, now, true).price).toBe(12000);
+    expect(nextPrice(trial, { code: "X", percentOff: 20, amountOff: null, endsAt: null }, now, true).price).toBe(9600);
   });
 });

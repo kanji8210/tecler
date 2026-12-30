@@ -54,6 +54,10 @@ An update builds beside the running app, backs up the database, runs migrations,
 
 Backups run nightly at 02:30 Nairobi time and are kept for 14 days, **on the same server**. Turn on the provider's own server backups too, or copy the files elsewhere, so losing the server doesn't lose the data.
 
+### Copies for shops on the plan with backup
+
+To offer the KSh 12,000 plan on your own server, set `BACKUP_DIR` in `/etc/tecler/tecler.env` to a folder the `tecler` user can write to, on another disk or mounted storage, and call `/api/cron/backups` every night the way `tecler-forecasts` calls the forecast job. The setup script doesn't do this yet.
+
 ### Restoring a backup
 
 This replaces the current data with the backup's.

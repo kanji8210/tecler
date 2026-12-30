@@ -36,6 +36,8 @@ export interface ShopContext {
   limits: { discountMaxPct: number; refundMax: number };
   /** Where the shop is in its free trial or paid time. */
   billing: BillingState;
+  /** On the plan with backup. */
+  backupPlan: boolean;
 }
 
 /** TECLER_PLAN_OVERRIDE=biashara (or supermarket) unlocks plan features for local testing. */
@@ -70,7 +72,7 @@ export async function loadShop(): Promise<ShopContext | ShopProblem> {
     await db.update(session).set({ activeOrganizationId: orgId }).where(eq(session.id, s.session.id));
   }
   const shopId = orgId;
-  const [org] = await db.select({ name: organization.name, suspendedAt: organization.suspendedAt, trialEndsAt: organization.trialEndsAt, paidUntil: organization.paidUntil }).from(organization).where(eq(organization.id, shopId)).limit(1);
+  const [org] = await db.select({ name: organization.name, suspendedAt: organization.suspendedAt, trialEndsAt: organization.trialEndsAt, paidUntil: organization.paidUntil, backupPlan: organization.backupPlan }).from(organization).where(eq(organization.id, shopId)).limit(1);
   if (!org) return "no_shop";
   if (org.suspendedAt) return "suspended";
 
@@ -110,6 +112,7 @@ export async function loadShop(): Promise<ShopContext | ShopProblem> {
       branchId: allowed[0]?.id ?? "",
       limits,
       billing: billingState(org),
+      backupPlan: org.backupPlan,
     };
   });
 }

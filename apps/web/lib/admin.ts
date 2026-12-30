@@ -78,6 +78,7 @@ export interface ShopSummary {
   suspendedAt: Date | null;
   suspendedReason: string | null;
   billing: BillingState;
+  backupPlan: boolean;
   owner: { id: string; name: string; email: string; verified: boolean } | null;
   staff: number;
   branches: number;
@@ -172,6 +173,7 @@ export async function loadShops(now = new Date()): Promise<ShopSummary[]> {
       suspendedAt: o.suspendedAt ?? null,
       suspendedReason: o.suspendedReason ?? null,
       billing: billingState(o, now),
+      backupPlan: o.backupPlan,
       owner: owner ? { id: owner.userId, name: owner.name, email: owner.email, verified: owner.verified } : null,
       staff: people.length,
       ...stats[i]!,
@@ -322,7 +324,7 @@ export function filterShops(shops: ShopSummary[], q: string, filter: ShopFilter,
   });
 }
 
-export type AdminAction = "shop.suspend" | "shop.reactivate" | "shop.paid" | "coupon.create" | "coupon.on" | "coupon.off" | "user.resend_verification";
+export type AdminAction = "shop.suspend" | "shop.reactivate" | "shop.paid" | "shop.backup_on" | "shop.backup_off" | "coupon.create" | "coupon.on" | "coupon.off" | "user.resend_verification";
 
 /** Writes what a platform admin did to the platform log. Outside any shop transaction on purpose. */
 export async function logAdmin(
@@ -353,6 +355,8 @@ const ADMIN_TEXT: Record<string, string> = {
   "shop.suspend": "Paused the shop",
   "shop.reactivate": "Switched the shop back on",
   "shop.paid": "Recorded a payment",
+  "shop.backup_on": "Moved the shop to the plan with backup",
+  "shop.backup_off": "Moved the shop to the plan without backup",
   "coupon.create": "Made a coupon",
   "coupon.on": "Switched a coupon on",
   "coupon.off": "Switched a coupon off",

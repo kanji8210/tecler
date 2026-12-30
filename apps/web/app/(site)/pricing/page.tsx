@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { BACKUP_MONTHLY_PRICE, MONTHLY_PRICE, TRIAL_DAYS, ksh } from "@/lib/billing";
+import { backupsReady } from "@/lib/backup-storage";
 import { Finale, ReadingPage } from "../_components/frame";
 import { visitorsOnly } from "../_lib/visitor";
 
@@ -36,8 +37,10 @@ export default async function Pricing() {
         <section>
           <h2>TECLER with backup</h2>
           <p className="price">{ksh(BACKUP_MONTHLY_PRICE)}<small>a month</small></p>
-          <p>Everything in TECLER, plus a nightly copy of your shop&apos;s own records.</p>
-          <p className="soon">Still being built. Start with TECLER and add it when it&apos;s ready.</p>
+          <p>Everything in TECLER, plus a nightly copy of your shop&apos;s own records. Each copy is kept for 30 days, and you can download it as spreadsheets.</p>
+          {backupsReady()
+            ? <p className="soon">Start free, then switch it on under Settings, Plan and payment.</p>
+            : <p className="soon">Still being built. Start with TECLER and add it when it&apos;s ready.</p>}
         </section>
       </div>
       <section className="terms wrap">

@@ -111,6 +111,21 @@ export const couponRedemptions = core.table(
   (t) => [primaryKey({ columns: [t.orgId, t.couponId] })],
 );
 
+/** Copies of a shop's records, kept in separate storage (see apps/web/lib/backups.ts). A row without a path is a copy that failed. */
+export const backups = core.table(
+  "backups",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    orgId: text("org_id").notNull().references(() => organization.id, { onDelete: "cascade" }),
+    path: text("path"),
+    bytes: integer("bytes"),
+    rows: integer("rows"),
+    error: text("error"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("backups_org_created_idx").on(t.orgId, t.createdAt)],
+);
+
 /** Departments, like Odoo's: a tree (Sales floor > Tills), each with an optional manager. */
 export const departments = core.table(
   "departments",

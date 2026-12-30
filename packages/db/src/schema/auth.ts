@@ -76,6 +76,8 @@ export const organization = pgTable("organization", {
   trialEndsAt: timestamp("trial_ends_at", { withTimezone: true }).notNull().default(sql`now() + interval '14 days'`),
   /** The last day a TECLER platform admin recorded as paid for. Empty until the first payment. */
   paidUntil: timestamp("paid_until", { withTimezone: true }),
+  /** On the plan with backup: a copy of its records is saved every night. */
+  backupPlan: boolean("backup_plan").notNull().default(false),
 });
 
 export const member = pgTable(
