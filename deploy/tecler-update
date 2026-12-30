@@ -1,0 +1,79 @@
+#!/usr/bin/env bash
+# Deploys the latest commit: build beside the running app, back up, migrate, switch, check.
+# If the new version doesn't answer, the previous one is put back.
+#
+#   sudo tecler-update            latest commit of the configured branch
+#   sudo tecler-update <commit>   a specific commit
+set -euo pipefail
+umask 022
+[ "$(id -u)" = 0 ] || { echo "Run this with sudo." >&2; exit 1; }
+exec 9>/run/tecler-update.lock
+flock -n 9 || { echo "Another update is running." >&2; exit 1; }
+
+BASE=/opt/tecler PORT=3000
+as_tecler() { runuser -u tecler -- env HOME=$BASE PATH=/opt/node/bin:/usr/bin:/bin "$@"; }
+
+# Node 22 from nodejs.org, checked against its published checksum. Picks up security releases.
+node_file=$(curl -fsSL https://nodejs.org/dist/latest-v22.x/SHASUMS256.txt | grep "linux-$(dpkg --print-architecture | sed s/amd64/x64/).tar.xz$")
+node_name=$(awk '{print $2}' <<<"$node_file"); node_name=${node_name%.tar.xz}
+if [ "$(readlink /opt/node || true)" != "/opt/$node_name" ]; then
+  echo "Installing $node_name"
+  tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
+  curl -fsSL -o "$tmp/$node_name.tar.xz" "https://nodejs.org/dist/latest-v22.x/$node_name.tar.xz"
+  (cd "$tmp" && sha256sum -c --quiet <<<"$node_file")
+  tar -xJf "$tmp/$node_name.tar.xz" -C /opt --no-same-owner
+  ln -sfn "/opt/$node_name" /opt/node
+fi
+
+ref=${1:-$(cat /etc/tecler/branch)}
+as_tecler git -C $BASE/repo fetch -q origin "$ref"
+sha=$(as_tecler git -C $BASE/repo rev-parse FETCH_HEAD)
+release=$BASE/releases/$sha
+previous=$(readlink $BASE/current || true)
+
+if [ ! -f "$release/.built" ]; then
+  echo "Building ${sha:0:7}"
+  rm -rf "$release"
+  as_tecler mkdir -p "$release"
+  as_tecler git -C $BASE/repo archive "$sha" | as_tecler tar -x -C "$release"
+  pnpm=$(sed -nE 's/.*"packageManager": "(pnpm@[^"+]+).*/\1/p' "$release/package.json")
+  # The app's own settings are needed at build time too; pages check whether a database is set.
+  as_tecler bash -euo pipefail -c '
+    set -a; . /etc/tecler/tecler.env; set +a
+    cd "$1"
+    npx --yes "$2" install --frozen-lockfile --reporter=append-only
+    cd apps/web && ./node_modules/.bin/next build
+    touch "$1/.built"' _ "$release" "$pnpm"
+fi
+
+/usr/local/sbin/tecler-backup before-update
+
+echo "Migrating the database"
+(set -a; . /etc/tecler/owner.env; set +a
+ cd "$release/packages/db" && runuser -u tecler --preserve-environment -- env HOME=$BASE PATH=/opt/node/bin:/usr/bin:/bin ./node_modules/.bin/tsx src/migrate.ts)
+
+healthy() {
+  for _ in $(seq 30); do
+    curl -fsS -o /dev/null --max-time 5 "http://127.0.0.1:$PORT/sign-in" 2>/dev/null && return 0
+    sleep 2
+  done
+  return 1
+}
+ln -sfn "$release" $BASE/current
+systemctl restart tecler.service
+if healthy; then
+  echo "Running ${sha:0:7}"
+else
+  echo "The new version did not start. Last log lines:" >&2
+  journalctl -u tecler.service -n 30 --no-pager >&2 || true
+  if [ -n "$previous" ] && [ "$previous" != "$release" ]; then
+    ln -sfn "$previous" $BASE/current
+    systemctl restart tecler.service
+    echo "Put the previous version back. Database migrations are not undone; see /var/backups/tecler." >&2
+  fi
+  exit 1
+fi
+
+# Keep the running release and the two newest others.
+find $BASE/releases -mindepth 1 -maxdepth 1 -type d -printf '%T@ %p\n' | sort -rn | cut -d' ' -f2- \
+  | awk -v keep="$release" '$0 != keep && ++n > 2' | xargs -r rm -rf --

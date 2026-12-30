@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+# Dumps the database to /var/backups/tecler. Nightly dumps are kept 14 days, pre-update ones 30.
+# Runs as the postgres superuser on purpose: any other role is filtered by row-level security.
+set -euo pipefail
+kind=${1:-nightly}
+dir=/var/backups/tecler
+install -d -m 700 $dir
+out=$dir/$kind-$(date +%Y%m%d-%H%M%S).dump
+umask 077
+runuser -u postgres -- pg_dump -Fc tecler > "$out.part"
+mv "$out.part" "$out"
+find $dir -name 'nightly-*.dump' -mtime +14 -delete
+find $dir -name 'before-update-*.dump' -mtime +30 -delete
+find $dir -name '*.part' -mtime +1 -delete
+echo "Backed up to $out"

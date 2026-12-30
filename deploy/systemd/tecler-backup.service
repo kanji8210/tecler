@@ -1,0 +1,7 @@
+[Unit]
+Description=Back up the TECLER database
+After=postgresql.service tecler.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/tecler-backup

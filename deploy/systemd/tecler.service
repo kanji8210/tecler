@@ -1,0 +1,21 @@
+[Unit]
+Description=TECLER web app
+After=network-online.target postgresql.service
+Wants=network-online.target
+
+[Service]
+User=tecler
+WorkingDirectory=/opt/tecler/current/apps/web
+EnvironmentFile=/etc/tecler/tecler.env
+Environment=NODE_ENV=production
+ExecStart=/opt/node/bin/node node_modules/next/dist/bin/next start -H 127.0.0.1 -p 3000
+Restart=always
+RestartSec=3
+SuccessExitStatus=143
+NoNewPrivileges=yes
+ProtectSystem=full
+ProtectHome=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target

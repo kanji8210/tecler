@@ -1,0 +1,7 @@
+[Unit]
+Description=Rebuild TECLER demand forecasts
+After=postgresql.service tecler.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/tecler-forecasts

@@ -79,6 +79,7 @@ packages/payments   Payment gateway interface and M-Pesa adapter
 - [Shop hub: first test](docs/shop-hub.md)
 - [Database and security](docs/database.md)
 - [Deploying on Vercel](docs/deploy-vercel.md)
+- [Deploying on your own server (VPS)](docs/deploy-vps.md)
 - [Analytics and forecasting](docs/analytics.md)
 - [Running a whole shop: coverage and gaps](docs/shop-management.md)
 - [Conception documents](docs/conception/README.md)
