@@ -307,6 +307,7 @@ html:has(.day), html:has(.day) body { background: #f5f7f6; }
   .finale h2 { font-size: clamp(42px, 7vw, 96px); }
   .finale p { margin: 22px 0 30px; font-size: 19px; max-width: 46ch; }
   .finale :focus-visible { outline-color: var(--ink); }
+  .finale > footer.wrap:first-child { padding-block: 24px 32px; border-top: 0; }
   .finale footer { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 32px; padding-block: 24px 32px; border-top: 1.500px solid #b97716; font-size: 15px; }
   .finale footer > span:nth-child(2) { margin-right: auto; }
   .finale footer nav { display: flex; flex-wrap: wrap; gap: 4px 24px; }

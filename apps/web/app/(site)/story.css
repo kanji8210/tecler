@@ -16,18 +16,31 @@
   .frame { position: absolute; inset: 0; opacity: 0; transition: opacity 0.250s; }
   .frame.in { opacity: 1; }
   .frame img { display: block; width: 100%; height: 100%; object-fit: cover; transform: scale(calc(1.090 - var(--p, 0) * 0.090)); will-change: transform; }
+  /* The opening has depth: the shelf at the back, the bottles standing on it, a trolley close to the eye. */
+  .scene-shelf .frame img, .plane-bottles img { transform-origin: 28% 69%; }
+  .scene-shelf .frame img { transform: scale(calc(1.020 + var(--p, 0) * 0.050)); }
+  .plane { position: absolute; inset: 0; }
+  .plane img { display: block; width: 100%; height: 100%; object-fit: cover; will-change: transform; }
+  .plane-bottles img { transform: scale(calc(1.020 + var(--p, 0) * 0.130)); }
+  .plane-trolley img { transform: translateY(calc(64% - var(--p, 0) * 62%)) scale(calc(1.020 + var(--p, 0) * 0.100)); transform-origin: 30% 100%; }
+  .clip { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; }
+  .clip.in { opacity: 1; }
+  .scene-slip .frame img { transform: none; }
+  .scene-left .shot { transform: scaleX(-1); }
   .scene-close .frame img { transform: scale(calc(1.180 - var(--p, 0) * 0.180)); }
   /* Shade for the words, over the side the bottle is not on. */
   .shot::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, rgb(6 31 38 / 0) 34%, rgb(6 31 38 / 0.820) 72%), linear-gradient(rgb(6 31 38 / 0.620), rgb(6 31 38 / 0) 22%); }
   .scene-slip .shot::after { background: linear-gradient(rgb(6 31 38 / 0.620), rgb(6 31 38 / 0) 22%); }
-  .scene-close .shot::after { background: rgb(6 31 38 / 0.550); }
+  .scene-close .shot::after { background: radial-gradient(ellipse 62% 46% at 50% 50%, rgb(6 31 38 / 0.860) 30%, rgb(6 31 38 / 0) 100%), linear-gradient(rgb(6 31 38 / 0.300), rgb(6 31 38 / 0.300)); }
 
-  .say { position: absolute; z-index: 2; right: max(var(--gut), calc(50% - 640px)); top: 76px; bottom: 36px; width: min(460px, 42vw); display: flex; flex-direction: column; justify-content: center; opacity: 0; transform: translateY(26px); transition: opacity 0.400s, transform 0.600s cubic-bezier(0.200, 0.800, 0.200, 1); }
+  .say { position: absolute; z-index: 2; right: max(var(--gut), calc(50% - 640px)); top: 72px; bottom: 60px; width: min(460px, 42vw); display: flex; flex-direction: column; justify-content: center; opacity: 0; transform: translateY(26px); transition: opacity 0.400s, transform 0.600s cubic-bezier(0.200, 0.800, 0.200, 1); }
   .say.in { opacity: 1; transform: none; }
   .say h1, .say h2 { font-size: clamp(32px, min(3.700vw, 6.200vh), 54px); line-height: 1.060; }
   .say .intro { margin-top: 14px; font-size: 18px; color: #d3e0e1; }
+  .scene-left .say { right: auto; left: max(var(--gut), calc(50% - 640px)); }
   .scene-close .say { inset: 0; width: auto; align-items: center; text-align: center; padding: 0 var(--gut); }
   .scene-close h2 { font-size: clamp(38px, 6.400vw, 92px); }
+  .scene-close .intro { color: var(--mist); }
   .scene-close .actions { margin-top: 34px; justify-content: center; }
 
   .card { position: relative; margin-top: 24px; padding: 18px 20px 20px; border-radius: 14px; background: rgb(245 247 246 / 0.960); color: var(--ink); color-scheme: light; box-shadow: 0 18px 50px rgb(2 15 19 / 0.350); font-size: 16px; }
@@ -76,9 +89,13 @@
   .sum s { margin-right: 6px; font-weight: 500; color: #7b8d90; }
   .audit { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--edge); font-size: 15px; }
 
-  .skip { position: absolute; z-index: 3; left: var(--gut); bottom: 22px; min-height: 44px; padding: 0 14px; border: 0; border-radius: 8px; background: rgb(6 31 38 / 0.720); color: var(--mist); font-size: 15px; font-weight: 600; }
+  .skip { position: absolute; z-index: 3; right: var(--gut); bottom: 56px; min-height: 44px; padding: 0 14px; border: 0; border-radius: 8px; background: rgb(6 31 38 / 0.720); color: var(--mist); font-size: 15px; font-weight: 600; }
   .skip:hover { background: var(--night); }
-  .story-line { position: absolute; z-index: 3; left: 0; bottom: 0; width: 100%; height: 4px; background: var(--amber); transform: scaleX(var(--done, 0)); transform-origin: 0 50%; }
+  /* The stock record: an amber line that the count is written on as the bottle moves through the shop. */
+  .record { position: absolute; z-index: 3; inset: auto 0 0; height: 40px; background: var(--night); font-size: 15px; font-weight: 600; }
+  .record i { position: absolute; inset: 0 0 auto; height: 3px; background: var(--amber); transform: scaleX(var(--done, 0)); transform-origin: 0 50%; }
+  .record span { position: absolute; top: 0; padding: 9px 0 0 10px; border-left: 3px solid var(--amber); height: 100%; white-space: nowrap; opacity: 0; transform: translateY(10px); transition: opacity 0.200s, transform 0.350s cubic-bezier(0.200, 0.800, 0.200, 1); }
+  .record .in { opacity: 1; transform: none; }
 
   /* Phones and small tablets: the picture on top, the words and the panel under it. */
   @media (max-width: 860px) {
@@ -86,7 +103,10 @@
     .shot { bottom: auto; height: var(--shot); }
     .shot::after, .scene-slip .shot::after { background: linear-gradient(rgb(6 31 38 / 0.700), rgb(6 31 38 / 0) 40%, rgb(6 31 38 / 0) 80%, var(--night)); }
     .scene-slip .shot, .scene-close .shot { height: 100%; }
-    .say { inset: var(--shot) 0 0; width: auto; padding: 0 var(--gut) 26px; justify-content: flex-start; }
+    .scene-close .shot::after { background: radial-gradient(ellipse 100% 34% at 50% 50%, rgb(6 31 38 / 0.860) 40%, rgb(6 31 38 / 0.200) 100%); }
+    .record span { padding-left: 8px; font-size: 14px; border-left-width: 2px; }
+    .record span:not(.last) { width: 2px; padding: 0; overflow: hidden; color: transparent; }
+    .say, .scene-left .say { inset: var(--shot) 0 0; width: auto; padding: 0 var(--gut) 48px; justify-content: flex-start; }
     .say h1, .say h2 { font-size: clamp(23px, min(7vw, 4.200svh), 40px); }
     .say .intro { margin-top: 8px; font-size: 16px; }
     .card { margin-top: 14px; padding: 12px 16px 14px; font-size: 15px; }
@@ -105,7 +125,8 @@
     .choices button { font-size: 14px; }
     .result { padding: 6px 2px; font-size: 14px; }
     .audit { margin-top: 6px; padding-top: 6px; font-size: 14px; }
-    .skip { top: 72px; right: var(--gut); bottom: auto; left: auto; }
+    .skip { top: 14px; bottom: auto; }
+    .skip-early { display: none; }
     .skip span { display: none; }
     .scene-close .say { inset: 0; justify-content: center; }
     .scene-close h2 { font-size: clamp(32px, 9vw, 64px); }
@@ -126,6 +147,10 @@
     .card { margin-top: 10px; padding: 10px 16px; font-size: 14px; }
     .card li { padding: 2px 0; }
     .basket { height: 108px; }
+    .record { height: 3px; }
+    .record span { display: none; }
+    .skip { right: 50%; bottom: 14px; transform: translateX(50%); }
+    .skip span { display: none; }
   }
 }
 
@@ -135,11 +160,10 @@
     height: auto;
     .story-stage { position: static; height: auto; overflow: visible; }
     .scene, .scene.on { position: relative; inset: auto; min-height: min(100svh, 900px); opacity: 1; visibility: visible; }
-    .frame { opacity: 1; }
-    .frame img, .scene-close .frame img { transform: none; }
-    .scene-slip .frame:first-child { display: none; }
+    .frame img, .scene-close .frame img, .scene-shelf .frame img, .plane img { transform: none; }
+    .plane-trolley { display: none; }
     .say, .split li, .slip-out, .late, .badge { opacity: 1; transform: none; }
-    .story-line { display: none; }
+    .record { display: none; }
     @media (max-width: 860px) {
       .say { position: relative; inset: auto; padding-top: var(--shot); padding-bottom: 48px; }
       .scene, .scene.on { min-height: 0; }
@@ -154,3 +178,5 @@
 /* The menu lies over the film. */
 .site:has(> main > .story) > .top { position: absolute; z-index: 4; left: 0; right: 0; }
 .site:has(> main > .story) > .top nav a:not(.btn) { color: var(--mist); }
+
+.site .story + .ready { padding-block: clamp(56px, 8vw, 96px); }
