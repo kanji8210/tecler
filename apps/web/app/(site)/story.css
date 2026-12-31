@@ -1,0 +1,182 @@
+/* The scroll story on the home page. Everything sits under .story. */
+@keyframes tick { from { transform: translateY(-9px); color: #b86a06; } }
+
+.story {
+  position: relative; background: var(--night); color: var(--mist);
+  height: calc(var(--screens) * 100svh);
+
+  .story-stage { position: sticky; top: 0; height: 100svh; overflow: hidden; }
+  .scene { position: absolute; inset: 0; opacity: 0; visibility: hidden; transition: opacity 0.500s, visibility 0s 0.500s; }
+  .scene.on { z-index: 1; opacity: 1; visibility: visible; transition: opacity 0.500s; }
+  /* A clean cut from the spill to the back office, both ways. */
+  .scene-office, .scene-office.on { transition: none; }
+  &:has(.scene-office.on) .scene-slip, .scene-slip.on { transition: none; }
+
+  .shot { position: absolute; inset: 0; overflow: hidden; }
+  .frame { position: absolute; inset: 0; opacity: 0; transition: opacity 0.250s; }
+  .frame.in { opacity: 1; }
+  .frame img { display: block; width: 100%; height: 100%; object-fit: cover; transform: scale(calc(1.090 - var(--p, 0) * 0.090)); will-change: transform; }
+  /* The opening has depth: the shelf at the back, the bottles standing on it, a trolley close to the eye. */
+  .scene-shelf .frame img, .plane-bottles img { transform-origin: 28% 69%; }
+  .scene-shelf .frame img { transform: scale(calc(1.020 + var(--p, 0) * 0.050)); }
+  .plane { position: absolute; inset: 0; }
+  .plane img { display: block; width: 100%; height: 100%; object-fit: cover; will-change: transform; }
+  .plane-bottles img { transform: scale(calc(1.020 + var(--p, 0) * 0.130)); }
+  .plane-trolley img { transform: translateY(calc(64% - var(--p, 0) * 62%)) scale(calc(1.020 + var(--p, 0) * 0.100)); transform-origin: 30% 100%; }
+  .clip { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; }
+  .clip.in { opacity: 1; }
+  .scene-slip .frame img { transform: none; }
+  .scene-left .shot { transform: scaleX(-1); }
+  .scene-close .frame img { transform: scale(calc(1.180 - var(--p, 0) * 0.180)); }
+  /* Shade for the words, over the side the bottle is not on. */
+  .shot::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, rgb(6 31 38 / 0) 34%, rgb(6 31 38 / 0.820) 72%), linear-gradient(rgb(6 31 38 / 0.620), rgb(6 31 38 / 0) 22%); }
+  .scene-slip .shot::after { background: linear-gradient(rgb(6 31 38 / 0.620), rgb(6 31 38 / 0) 22%); }
+  .scene-close .shot::after { background: radial-gradient(ellipse 62% 46% at 50% 50%, rgb(6 31 38 / 0.860) 30%, rgb(6 31 38 / 0) 100%), linear-gradient(rgb(6 31 38 / 0.300), rgb(6 31 38 / 0.300)); }
+
+  .say { position: absolute; z-index: 2; right: max(var(--gut), calc(50% - 640px)); top: 72px; bottom: 60px; width: min(460px, 42vw); display: flex; flex-direction: column; justify-content: center; opacity: 0; transform: translateY(26px); transition: opacity 0.400s, transform 0.600s cubic-bezier(0.200, 0.800, 0.200, 1); }
+  .say.in { opacity: 1; transform: none; }
+  .say h1, .say h2 { font-size: clamp(32px, min(3.700vw, 6.200vh), 54px); line-height: 1.060; }
+  .say .intro { margin-top: 14px; font-size: 18px; color: #d3e0e1; }
+  .scene-left .say { right: auto; left: max(var(--gut), calc(50% - 640px)); }
+  .scene-close .say { inset: 0; width: auto; align-items: center; text-align: center; padding: 0 var(--gut); }
+  .scene-close h2 { font-size: clamp(38px, 6.400vw, 92px); }
+  .scene-close .intro { color: var(--mist); }
+  .scene-close .actions { margin-top: 34px; justify-content: center; }
+
+  .card { position: relative; margin-top: 24px; padding: 18px 20px 20px; border-radius: 14px; background: rgb(245 247 246 / 0.960); color: var(--ink); color-scheme: light; box-shadow: 0 18px 50px rgb(2 15 19 / 0.350); font-size: 16px; }
+  .card :focus-visible { outline-color: var(--teal); }
+  .card h3 { margin: 0; font: 700 20px/1.200 var(--display); }
+  .card h4 { margin: 14px 0 2px; font-size: 14px; font-weight: 500; color: var(--grey); }
+  .card ul { margin: 0; padding: 0; list-style: none; }
+  .card li { display: flex; justify-content: space-between; gap: 12px; padding: 7px 0; }
+  .card b, .card strong { font-variant-numeric: tabular-nums; }
+  .card-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 30px; }
+  .card-foot { min-height: 48px; margin-top: 16px; display: flex; align-items: center; }
+  .muted { color: var(--grey); }
+  .badge { padding: 4px 10px; border-radius: 6px; background: var(--amber); font-size: 14px; font-weight: 600; opacity: 0; transform: scale(0.800); transition: opacity 0.200s, transform 0.350s cubic-bezier(0.300, 1.600, 0.500, 1); }
+  .badge-in { opacity: 1; transform: none; }
+  .figure { display: flex; align-items: baseline; justify-content: space-between; margin-top: 10px; color: var(--grey); }
+  .figure strong { font: 700 38px/1 var(--display); color: var(--ink); }
+  .level { display: grid; grid-template-columns: repeat(10, 1fr); gap: 4px; margin-top: 14px; }
+  .level i { height: 8px; border-radius: 2px; background: #d5dedb; }
+  .level .on { background: var(--amber); }
+
+  .layers { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; margin-top: 24px; }
+  .layers .card { margin-top: 0; z-index: 1; }
+  .layers .card-back { z-index: 0; margin: 34px -26px 0 0; padding-right: 40px; background: #dfe8e6; font-size: 15px; }
+  .card-back li { padding: 3px 0; }
+  .moved b { color: #8a4207; animation: tick 0.350s cubic-bezier(0.200, 0.800, 0.200, 1); }
+
+  .pill { padding: 4px 11px; border-radius: 99px; background: #fbe3bd; color: #6d3403; font-size: 14px; font-weight: 600; white-space: nowrap; }
+  .pill-on { background: #cfeadd; color: #14553d; }
+  .basket { margin-top: 8px !important; height: 144px; border-top: 1px solid var(--edge); padding-top: 6px !important; }
+  .basket li { padding: 5px 0; animation: land 0.350s cubic-bezier(0.200, 0.800, 0.200, 1); }
+  .basket b { font-weight: 500; }
+  .sum { display: flex; align-items: baseline; justify-content: space-between; padding-top: 10px; border-top: 1px solid var(--edge); }
+  .sum strong { font: 700 27px/1.100 var(--display); }
+  .split { margin-top: 10px !important; }
+  .split li, .slip-out, .late { opacity: 0; transform: translateX(18px); transition: opacity 0.300s, transform 0.450s cubic-bezier(0.200, 0.800, 0.200, 1); }
+  .split li { padding: 7px 12px; margin-top: 6px; border-radius: 7px; background: #e2ebe9; }
+  .split li + li { background: #cfeadd; }
+  .split .in, .slip-out.in, .late.in { opacity: 1; transform: none; }
+  .slip-out { margin-top: 12px; font-weight: 600; color: #14553d; transform: translateY(-10px); }
+
+  .broken { margin-top: 4px; font-size: 18px; }
+  .choices { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; margin-top: 14px; padding: 4px; border-radius: 10px; background: #dfe8e6; }
+  .choices button { min-height: 44px; padding: 4px 6px; border: 0; border-radius: 7px; background: none; font-size: 15px; font-weight: 600; line-height: 1.200; color: var(--grey); }
+  .choices button[aria-pressed="true"] { background: #fff; color: var(--ink); }
+  .result { min-height: 3.100em; padding: 10px 2px; font-size: 15px; color: var(--grey); }
+  .sum s { margin-right: 6px; font-weight: 500; color: #7b8d90; }
+  .audit { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--edge); font-size: 15px; }
+
+  .skip { position: absolute; z-index: 3; right: var(--gut); bottom: 56px; min-height: 44px; padding: 0 14px; border: 0; border-radius: 8px; background: rgb(6 31 38 / 0.720); color: var(--mist); font-size: 15px; font-weight: 600; }
+  .skip:hover { background: var(--night); }
+  /* The stock record: an amber line that the count is written on as the bottle moves through the shop. */
+  .record { position: absolute; z-index: 3; inset: auto 0 0; height: 40px; background: var(--night); font-size: 15px; font-weight: 600; }
+  .record i { position: absolute; inset: 0 0 auto; height: 3px; background: var(--amber); transform: scaleX(var(--done, 0)); transform-origin: 0 50%; }
+  .record span { position: absolute; top: 0; padding: 9px 0 0 10px; border-left: 3px solid var(--amber); height: 100%; white-space: nowrap; opacity: 0; transform: translateY(10px); transition: opacity 0.200s, transform 0.350s cubic-bezier(0.200, 0.800, 0.200, 1); }
+  .record .in { opacity: 1; transform: none; }
+
+  /* Phones and small tablets: the picture on top, the words and the panel under it. */
+  @media (max-width: 860px) {
+    --shot: 42svh;
+    .shot { bottom: auto; height: var(--shot); }
+    .shot::after, .scene-slip .shot::after { background: linear-gradient(rgb(6 31 38 / 0.700), rgb(6 31 38 / 0) 40%, rgb(6 31 38 / 0) 80%, var(--night)); }
+    .scene-slip .shot, .scene-close .shot { height: 100%; }
+    .scene-close .shot::after { background: radial-gradient(ellipse 100% 34% at 50% 50%, rgb(6 31 38 / 0.860) 40%, rgb(6 31 38 / 0.200) 100%); }
+    .record span { padding-left: 8px; font-size: 14px; border-left-width: 2px; }
+    .record span:not(.last) { width: 2px; padding: 0; overflow: hidden; color: transparent; }
+    .say, .scene-left .say { inset: var(--shot) 0 0; width: auto; padding: 0 var(--gut) 48px; justify-content: flex-start; }
+    .say h1, .say h2 { font-size: clamp(23px, min(7vw, 4.200svh), 40px); }
+    .say .intro { margin-top: 8px; font-size: 16px; }
+    .card { margin-top: 14px; padding: 12px 16px 14px; font-size: 15px; }
+    .card li { padding: 4px 0; }
+    .card-foot { margin-top: 10px; }
+    .card-back { display: none; }
+    .layers { display: block; margin-top: 14px; }
+    .basket { height: 120px; margin-top: 4px !important; padding-top: 4px !important; }
+    .basket li { padding: 3px 0; }
+    .sum { padding-top: 6px; }
+    .split { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+    .split li { display: block; padding: 5px 10px; margin: 0; font-size: 14px; }
+    .split b { display: block; }
+    .slip-out { margin-top: 6px; }
+    .choices { margin-top: 8px; }
+    .choices button { font-size: 14px; }
+    .result { padding: 6px 2px; font-size: 14px; }
+    .audit { margin-top: 6px; padding-top: 6px; font-size: 14px; }
+    .skip { top: 14px; bottom: auto; }
+    .skip-early { display: none; }
+    .skip span { display: none; }
+    .scene-close .say { inset: 0; justify-content: center; }
+    .scene-close h2 { font-size: clamp(32px, 9vw, 64px); }
+  }
+  @media (max-width: 860px) and (max-height: 720px) {
+    --shot: 33svh;
+    .say h1, .say h2 { font-size: 22px; }
+    .card { margin-top: 10px; padding: 8px 14px 10px; }
+    .audit { font-size: 13px; }
+  }
+  @media (max-width: 860px) and (max-height: 600px) {
+    --shot: 20svh;
+  }
+  /* Phones on their side: words and picture share the height, so everything tightens. */
+  @media (min-width: 861px) and (max-height: 620px) {
+    .say { top: 12px; bottom: 12px; }
+    .say h1, .say h2 { font-size: 24px; }
+    .card { margin-top: 10px; padding: 10px 16px; font-size: 14px; }
+    .card li { padding: 2px 0; }
+    .basket { height: 108px; }
+    .record { height: 3px; }
+    .record span { display: none; }
+    .skip { right: 50%; bottom: 14px; transform: translateX(50%); }
+    .skip span { display: none; }
+  }
+}
+
+/* Without motion, or without scripts, the same scenes one after another. */
+@media (prefers-reduced-motion: reduce), (scripting: none) {
+  .story {
+    height: auto;
+    .story-stage { position: static; height: auto; overflow: visible; }
+    .scene, .scene.on { position: relative; inset: auto; min-height: min(100svh, 900px); opacity: 1; visibility: visible; }
+    .frame img, .scene-close .frame img, .scene-shelf .frame img, .plane img { transform: none; }
+    .plane-trolley { display: none; }
+    .say, .split li, .slip-out, .late, .badge { opacity: 1; transform: none; }
+    .record { display: none; }
+    @media (max-width: 860px) {
+      .say { position: relative; inset: auto; padding-top: var(--shot); padding-bottom: 48px; }
+      .scene, .scene.on { min-height: 0; }
+      .scene-slip.scene { min-height: 60svh; }
+      .scene-close .say { padding-block: 34svh; }
+    }
+  }
+}
+.story-still .scene { opacity: 0 !important; transition: opacity 0.700s !important; }
+.story-still .scene.seen { opacity: 1 !important; }
+
+/* The menu lies over the film. */
+.site:has(> main > .story) > .top { position: absolute; z-index: 4; left: 0; right: 0; }
+.site:has(> main > .story) > .top nav a:not(.btn) { color: var(--mist); }
+
+.site .story + .ready { padding-block: clamp(56px, 8vw, 96px); }

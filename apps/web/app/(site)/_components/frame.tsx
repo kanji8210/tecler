@@ -21,6 +21,16 @@ export function Top({ day = false }: { day?: boolean }) {
   );
 }
 
+export function Footer() {
+  return (
+    <footer className="wrap">
+      <Wordmark tone="amber" />
+      <span>Technology Enabled Commerce, Logistics &amp; Enterprise Resource</span>
+      <nav aria-label="Footer">{[...PAGES, { href: "/tour", label: "Interactive tour" }].map((p) => <a key={p.href} href={p.href}>{p.label}</a>)}</nav>
+    </footer>
+  );
+}
+
 /** Closes every page: the line has become the ground. */
 export function Finale({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -33,11 +43,7 @@ export function Finale({ title, children }: { title: string; children: ReactNode
           <a className="btn btn-line-ink" href="/till">Try the till</a>
         </div>
       </div>
-      <footer className="wrap">
-        <Wordmark tone="amber" />
-        <span>Technology Enabled Commerce, Logistics &amp; Enterprise Resource</span>
-        <nav aria-label="Footer">{PAGES.map((p) => <a key={p.href} href={p.href}>{p.label}</a>)}</nav>
-      </footer>
+      <Footer />
     </section>
   );
 }
