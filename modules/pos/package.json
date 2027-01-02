@@ -11,7 +11,8 @@
     "./payments": "./src/payments.ts",
     "./reports": "./src/reports.ts",
     "./till": "./src/till.ts",
-    "./devices": "./src/devices.ts"
+    "./devices": "./src/devices.ts",
+    "./deliveries": "./src/deliveries.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",

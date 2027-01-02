@@ -368,6 +368,8 @@ export interface SaleDetail {
   originalSaleId: string | null;
   total: number;
   totalTax: number;
+  /** Put on a customer's account, or taken off it by a credit note. */
+  onAccount: number;
   lines: { name: string; section: string | null; quantity: number; unitPrice: number; discount: number; total: number; costPrice: number | null }[];
   payments: { method: string; amount: number; providerRef: string | null; status: string }[];
 }
@@ -403,6 +405,7 @@ export async function saleDetail(tx: TenantTx, id: string, branchIds: string[]):
     originalSaleId: (s.original_sale_id as string | null) ?? null,
     total: n(s.total),
     totalTax: n(s.total_tax),
+    onAccount: n(s.on_account),
     lines: lines.map((l) => ({
       name: String(l.name),
       section: (l.section as string | null) ?? null,

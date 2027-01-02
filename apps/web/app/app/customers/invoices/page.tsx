@@ -22,6 +22,8 @@ export default async function Invoices({ searchParams }: { searchParams: Promise
     prods: await productOptions(tx, shop.branchId),
   }));
   const canInvoice = can(shop, "crm.invoice");
+  const canDeliver = can(shop, "pos.deliver");
+  const canCredit = can(shop, "pos.refund");
   return (
     <div className="flex flex-col gap-6">
       <header>
@@ -61,12 +63,12 @@ export default async function Invoices({ searchParams }: { searchParams: Promise
               const overdue = owed > 0 && r.dueDate != null && r.dueDate < today;
               return (
                 <tr key={r.id} className="border-b border-line last:border-0">
-                  <td className="p-3 font-medium"><Link className="text-teal underline" target="_blank" href={`/print/sale/${r.id}?as=invoice`}>{r.number}</Link>{r.etimsStatus === "pending" && <span className="text-muted"> · eTIMS pending</span>}</td>
+                  <td className="p-3 font-medium"><Link className="text-teal underline" target="_blank" href={`/print/sale/${r.id}?as=invoice`}>{r.number}</Link>{r.etimsStatus === "pending" && <span className="text-muted"> · eTIMS pending</span>}{canDeliver && <> · <Link className="text-teal underline" href={`/app/deliveries/new?sale=${r.id}`}>Deliver</Link></>}{canCredit && Number(r.credited) < Number(r.onAccount) && <> · <Link className="text-teal underline" href={`/app/sales/${r.id}#return`}>Return goods</Link></>}</td>
                   <td className="p-3">{fmtDate(r.soldAt)}</td>
                   <td className="p-3">{r.customerName}</td>
                   <td className={overdue ? "p-3 font-semibold text-red-700" : "p-3"}>{fmtDate(r.dueDate)}{overdue ? " · overdue" : ""}</td>
-                  <td className="p-3 text-right">{kes(Number(r.onAccount))}</td>
-                  <td className="p-3 text-right">{owed > 0 ? kes(owed) : "Paid"}</td>
+                  <td className="p-3 text-right">{kes(Number(r.onAccount))}{Number(r.credited) > 0 && <><br /><span className="text-muted">{kes(Number(r.credited))} credited</span></>}</td>
+                  <td className="p-3 text-right">{owed > 0 ? kes(owed) : Number(r.credited) >= Number(r.onAccount) ? "Credited" : "Paid"}</td>
                 </tr>
               );
             })}

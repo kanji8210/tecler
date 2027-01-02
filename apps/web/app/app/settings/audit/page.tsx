@@ -12,6 +12,12 @@ const ACTION_LABEL: Record<string, string> = {
   "department.created": "Added a department",
   "integration.saved": "Saved integration settings",
   "integration.enabled": "Switched on an integration",
+  "delivery.created": "Made a delivery note",
+  "delivery.sent": "Sent a delivery out",
+  "delivery.received": "Recorded a delivery as received",
+  "delivery.failed": "Marked a delivery as not delivered",
+  "delivery.photo_added": "Added a photo to a delivery",
+  "delivery.rest_closed": "Stopped waiting for the rest of a delivery",
   "integration.tested": "Tested an integration",
 };
 

@@ -18,8 +18,9 @@ export async function refundAction(_: ActionState, form: FormData): Promise<Acti
     .filter(([k]) => k.startsWith("qty_"))
     .map(([k, v]) => ({ lineNo: Number(k.slice(4)), quantity: Number(v || 0) }))
     .filter((l) => Number.isInteger(l.lineNo) && l.lineNo > 0 && Number.isFinite(l.quantity) && l.quantity >= 0);
-  const method = String(form.get("method") ?? "cash") as (typeof REFUND_METHODS)[number];
-  if (!REFUND_METHODS.includes(method)) return { error: "Choose how the money goes back." };
+  // No method is sent for an invoice on a customer's account.
+  const method = (form.get("method") ?? undefined) as (typeof REFUND_METHODS)[number] | undefined;
+  if (method && !REFUND_METHODS.includes(method)) return { error: "Choose how the money goes back." };
   try {
     const r = await withTenant(getDb(), shop.orgId, async (tx) => {
       const r = await createRefund(tx, shop.orgId, {
@@ -27,11 +28,23 @@ export async function refundAction(_: ActionState, form: FormData): Promise<Acti
         reference: String(form.get("reference") ?? "") || null,
         reason: String(form.get("reason") ?? ""),
       }, { userId: shop.userId, refundMax: shop.limits.refundMax });
-      await audit(tx, { orgId: shop.orgId, userId: shop.userId, action: "sale.refunded", entity: "sale", entityId: saleId, data: { creditNoteId: r.id, total: r.total, method, reason: form.get("reason") } });
+      await audit(tx, { orgId: shop.orgId, userId: shop.userId, action: "sale.refunded", entity: "sale", entityId: saleId, data: { creditNoteId: r.id, total: r.total, method: method ?? "account", reason: form.get("reason") } });
       return r;
     });
     revalidatePath(`/app/sales/${saleId}`);
     revalidatePath("/app/sales");
+    if (r.account) {
+      revalidatePath("/app/customers", "layout");
+      const kesText = (v: number) => `KES ${v.toLocaleString("en-KE", { minimumFractionDigits: 2 })}`;
+      const { customerName, stillOwed, freed } = r.account;
+      return {
+        ok: [
+          `Credit note of ${kesText(r.total)} recorded and the items are back in stock.`,
+          stillOwed > 0 ? `${customerName} still owes ${kesText(stillOwed)} on this invoice.` : `${customerName} owes nothing more on this invoice.`,
+          freed > 0 ? `${kesText(freed)} they had already paid is kept on their account. Use it from Customer payments.` : "",
+        ].filter(Boolean).join(" "),
+      };
+    }
     return { ok: `Refunded KES ${r.total.toLocaleString("en-KE", { minimumFractionDigits: 2 })}. The items are back in stock.` };
   } catch (e) {
     if (e instanceof TillError) return { error: e.message };

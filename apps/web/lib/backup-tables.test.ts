@@ -6,7 +6,7 @@ describe("backup sheets", () => {
   const sheets = backupSheets();
   it("covers what a shop would need", () => {
     const files = sheets.map((s) => s.file);
-    for (const f of ["shop", "branches", "products", "stock-movements", "stock-on-hand", "sales", "sale-lines", "payments", "customers", "customer-payments", "suppliers", "supplier-bills", "purchase-orders", "goods-receipts", "shifts", "staff", "audit-log"]) expect(files).toContain(f);
+    for (const f of ["shop", "branches", "products", "stock-movements", "stock-on-hand", "sales", "sale-lines", "payments", "customers", "customer-payments", "suppliers", "supplier-bills", "purchase-orders", "goods-receipts", "shifts", "delivery-notes", "delivery-note-lines", "staff", "audit-log"]) expect(files).toContain(f);
     expect(new Set(files).size).toBe(files.length);
   });
   it("never copies keys, PINs or passwords", () => {

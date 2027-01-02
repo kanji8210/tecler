@@ -1,6 +1,6 @@
 /** POS module: sales, lines, payments and gapless eTIMS invoice counters. */
 import { sql } from "drizzle-orm";
-import { char, date, index, integer, jsonb, numeric, pgSchema, primaryKey, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { boolean, char, date, index, integer, jsonb, numeric, pgSchema, primaryKey, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { branches, customers } from "./core";
 import { products, sections } from "./inventory";
 
@@ -34,10 +34,12 @@ export const sales = pos.table(
     customerId: uuid("customer_id").references(() => customers.id),
     /** When an amount left on the customer's account is due. */
     dueDate: date("due_date", { mode: "string" }),
-    /** Part of the total put on the customer's account rather than paid at once. */
+    /** Part of the total put on the customer's account rather than paid at once. On a credit note: how much it took off the account. */
     onAccount: numeric("on_account", { precision: 14, scale: 2 }).notNull().default("0"),
-    /** How much of `on_account` the customer has since paid. */
+    /** How much of `on_account` has since been paid, or taken off by credit notes. */
     paidOnAccount: numeric("paid_on_account", { precision: 14, scale: 2 }).notNull().default("0"),
+    /** When the original of the signed tax invoice or credit note was printed. Only one original is allowed; later prints say "Copy". */
+    originalPrintedAt: timestamp("original_printed_at", { withTimezone: true }),
   },
   (t) => [
     index("sales_org_sold_idx").on(t.orgId, t.soldAt),
@@ -163,4 +165,75 @@ export const shifts = pos.table(
     uniqueIndex("shifts_org_number_uq").on(t.orgId, t.number),
     uniqueIndex("shifts_one_open_uq").on(t.orgId, t.cashierId, t.branchId).where(sql`status = 'open'`),
   ],
+);
+
+/**
+ * Goods from a sale on their way to the customer. The sale already took them out of stock,
+ * so a delivery note never moves stock itself. One sale can go out on several notes.
+ */
+export const deliveryNotes = pos.table(
+  "delivery_notes",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    orgId: text("org_id").notNull(),
+    branchId: uuid("branch_id").notNull().references(() => branches.id),
+    saleId: uuid("sale_id").notNull().references(() => sales.id),
+    number: text("number").notNull(),
+    status: text("status").notNull().default("preparing"), // preparing, on_the_way, delivered, differences, not_delivered
+    deliverTo: text("deliver_to").notNull(),
+    address: text("address").notNull(),
+    phone: text("phone"),
+    deliverOn: date("deliver_on", { mode: "string" }).notNull(),
+    driver: text("driver"),
+    vehicle: text("vehicle"),
+    note: text("note"),
+    sentAt: timestamp("sent_at", { withTimezone: true }),
+    closedAt: timestamp("closed_at", { withTimezone: true }),
+    closedBy: text("closed_by"),
+    /** Who took the goods at the door. */
+    receivedBy: text("received_by_name"),
+    /** What was different, or why it wasn't delivered. */
+    outcomeNote: text("outcome_note"),
+    /** Someone said the rest of this sale won't be sent, so it stops showing as still to send. */
+    restClosed: boolean("rest_closed").notNull().default(false),
+    createdBy: text("created_by"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("delivery_notes_org_number_uq").on(t.orgId, t.number),
+    index("delivery_notes_org_status_idx").on(t.orgId, t.status, t.deliverOn),
+    index("delivery_notes_sale_idx").on(t.saleId),
+  ],
+);
+
+export const deliveryNoteLines = pos.table(
+  "delivery_note_lines",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    orgId: text("org_id").notNull(),
+    noteId: uuid("note_id").notNull().references(() => deliveryNotes.id, { onDelete: "cascade" }),
+    /** The line of the sale these goods are from. */
+    lineNo: integer("line_no").notNull(),
+    name: text("name").notNull(),
+    unit: text("unit"),
+    quantity: numeric("quantity", { precision: 14, scale: 3 }).notNull(),
+    /** What the customer kept, filled in when the note is closed. */
+    accepted: numeric("accepted", { precision: 14, scale: 3 }),
+  },
+  (t) => [uniqueIndex("delivery_note_lines_note_line_uq").on(t.noteId, t.lineNo)],
+);
+
+/** The customer's signature, or a photo of the signed paper, as a small data URL. At most one of each per note. */
+export const deliveryProofs = pos.table(
+  "delivery_proofs",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    orgId: text("org_id").notNull(),
+    noteId: uuid("note_id").notNull().references(() => deliveryNotes.id, { onDelete: "cascade" }),
+    kind: text("kind").notNull(), // signature, photo
+    image: text("image").notNull(),
+    createdBy: text("created_by"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("delivery_proofs_note_kind_uq").on(t.noteId, t.kind)],
 );
