@@ -25,11 +25,14 @@ export const posModule = defineModule({
     "pos.approve": "manager",
     "pos.shift_close": "manager",
     "pos.reports": "read",
+    /** Make delivery notes, send them out and record what the customer received. */
+    "pos.deliver": "user",
     "pos.settings": "admin",
   },
   nav: [
     { label: "Till", href: "/till", icon: "ShoppingCart", minLevel: "user" },
     { label: "Sales", href: "/app/sales", icon: "Receipt", minLevel: "read" },
+    { label: "Deliveries", href: "/app/deliveries", icon: "MapPin", minLevel: "read" },
     { label: "Shifts", href: "/app/sales/shifts", icon: "Clock", minLevel: "manager" },
   ],
   publishes: ["sale.completed", "sale.credit_note"],

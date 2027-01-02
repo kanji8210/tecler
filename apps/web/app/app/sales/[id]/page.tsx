@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getDb, withTenant } from "@tecler/db";
 import { methodLabel, saleDetail } from "@tecler/module-pos/reports";
+import { DELIVERY_STATUS, listDeliveries, type DeliveryStatus } from "@tecler/module-pos/deliveries";
 import { refundableLines } from "@tecler/module-pos/till";
 import { ActionForm, Field, SelectField } from "@/components/form-kit";
 import { Card } from "@/components/ui/card";
@@ -16,9 +17,9 @@ export default async function Sale({ params }: { params: Promise<{ id: string }>
   const shop = await requirePermission("pos.reports");
   const { id } = await params;
   const access = salesAccess(shop);
-  const { sale, refundable } = await withTenant(getDb(), shop.orgId, async (tx) => {
+  const { sale, refundable, deliveries } = await withTenant(getDb(), shop.orgId, async (tx) => {
     const sale = await saleDetail(tx, id, shop.branches.map((b) => b.id));
-    return { sale, refundable: sale && sale.status === "completed" && can(shop, "pos.refund") ? await refundableLines(tx, sale.id) : [] };
+    return { sale, deliveries: sale ? await listDeliveries(tx, { branchIds: [sale.branchId], saleId: sale.id }) : [], refundable: sale && sale.status === "completed" && can(shop, "pos.refund") ? await refundableLines(tx, sale.id) : [] };
   });
   // Sellers only open their own sales.
   if (!sale || (access.ownOnly && sale.cashierId !== shop.userId)) notFound();
@@ -37,7 +38,7 @@ export default async function Sale({ params }: { params: Promise<{ id: string }>
         <div className="flex gap-3 text-sm">
           <a className="text-teal underline" target="_blank" href={`/print/sale/${sale.id}?as=receipt`}>Receipt</a>
           <a className="text-teal underline" target="_blank" href={`/print/sale/${sale.id}?as=invoice`}>{refund ? "Credit note" : "Invoice"}</a>
-          {!refund && <a className="text-teal underline" target="_blank" href={`/print/sale/${sale.id}?as=delivery`}>Delivery note</a>}
+          {!refund && can(shop, "pos.deliver") && <Link className="text-teal underline" href={`/app/deliveries/new?sale=${sale.id}`}>Deliver</Link>}
         </div>
       </header>
 
@@ -69,6 +70,20 @@ export default async function Sale({ params }: { params: Promise<{ id: string }>
           </tbody>
         </table>
       </Card>
+
+      {deliveries.length > 0 && (
+        <Card className="p-0">
+          <h2 className="border-b border-line p-3 font-display font-semibold">Deliveries</h2>
+          <ul>
+            {deliveries.map((d) => (
+              <li key={d.id} className="flex items-center justify-between border-b border-line p-3 text-sm last:border-0">
+                <Link href={`/app/deliveries/${d.id}`} className="font-medium text-teal underline">{d.number}</Link>
+                <span>{DELIVERY_STATUS[d.status as DeliveryStatus] ?? d.status}</span>
+              </li>
+            ))}
+          </ul>
+        </Card>
+      )}
 
       {refundable.some((l) => l.left > 0) && (
         <Card className="flex flex-col gap-4">

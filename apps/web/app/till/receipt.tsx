@@ -34,7 +34,7 @@ export function Receipt({ sale, head, paper, reprint }: { sale: QueuedSale; head
         {head?.kraPin && <p>PIN: {head.kraPin}</p>}
       </div>
       <Rule />
-      <p className="text-center font-bold">{head?.vatRegistered ? "SALES RECEIPT / TAX INVOICE" : "SALES RECEIPT"}{reprint ? " (COPY)" : ""}</p>
+      <p className="text-center font-bold">SALES RECEIPT{reprint ? " (COPY)" : ""}</p>
       <Row l="Receipt" r={receiptNo(sale.id)} />
       <Row l="Date" r={when(sale.soldAt)} />
       {sale.cashier && <Row l="Served by" r={sale.cashier} />}

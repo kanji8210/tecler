@@ -8,6 +8,8 @@ import { PAYMENT_METHODS, RETURN_REASONS } from "@tecler/module-procurement";
 import { getSupplierPayment, supplierStatement } from "@tecler/module-procurement/server";
 import { RECEIPT_METHODS } from "@tecler/module-crm";
 import { customerStatement, getCustomerPayment } from "@tecler/module-crm/server";
+import { TAX_TYPES, type TaxType } from "@tecler/core";
+import { DELIVERY_STATUS, getDelivery, type DeliveryStatus } from "@tecler/module-pos/deliveries";
 import { getShift } from "@tecler/module-pos/till";
 import { fmtDate, fmtDateTime } from "./options";
 import { CHARGE_STATUS, PO_STATUS, RETURN_STATUS } from "./labels";
@@ -28,6 +30,14 @@ export interface DocModel {
   notes?: string | null;
   signatures: string[];
   footer?: string | null;
+  /** Shown large under the title, e.g. that KRA hasn't signed this yet. */
+  stamp?: string;
+  /** Print the page once for each, with this at the top. */
+  copies?: string[];
+  /** Signatures or photos kept with the document. */
+  images?: { label: string; src: string }[];
+  /** The one original KRA rules allow: record when it is printed, so the next one says "Copy". */
+  original?: boolean;
 }
 
 export interface Letterhead {
@@ -42,7 +52,7 @@ export interface Letterhead {
   branch?: string;
 }
 
-export const DOC_KINDS = ["purchase-order", "goods-receipt", "supplier-return", "supplier-payment", "supplier-statement", "customer-payment", "customer-statement", "stock-adjustment", "staff-charge", "sale", "shift"] as const;
+export const DOC_KINDS = ["purchase-order", "goods-receipt", "supplier-return", "supplier-payment", "supplier-statement", "customer-payment", "customer-statement", "stock-adjustment", "staff-charge", "sale", "delivery-note", "shift"] as const;
 export type DocKind = (typeof DOC_KINDS)[number];
 
 /** Permission needed to open each kind of document. */
@@ -57,6 +67,7 @@ export const DOC_PERMISSION: Record<DocKind, string> = {
   "stock-adjustment": "inventory.write_off",
   "staff-charge": "inventory.charge_staff",
   sale: "pos.reports",
+  "delivery-note": "pos.reports",
   shift: "pos.shift_close",
 };
 
@@ -78,6 +89,12 @@ export async function letterhead(tx: TenantTx, orgId: string, branchId?: string)
 }
 
 const n = (v: string | number | null | undefined) => Number(v ?? 0);
+const saleNumber = (id: string, etimsNo: number | null) => (etimsNo ? `INV-${String(etimsNo).padStart(6, "0")}` : `S-${id.slice(0, 8).toUpperCase()}`);
+/** "B · 16%" or "A · Exempt": the KRA letter with what it means. */
+const taxLabel = (t: string) => {
+  const type = TAX_TYPES[t as TaxType];
+  return type ? `${t} · ${type.rate ? `${type.rate}%` : type.label}` : t;
+};
 const qty = (v: string | number) => String(Number(v));
 const money = (v: string | number) => kes(n(v));
 
@@ -104,7 +121,7 @@ export async function loadDocument(
   kind: DocKind,
   id: string,
   as?: string,
-  range: { from?: string; to?: string } = {},
+  range: { from?: string; to?: string; prices?: boolean } = {},
 ): Promise<{ doc: DocModel; head: Letterhead } | null> {
   switch (kind) {
     case "customer-payment": {
@@ -375,6 +392,42 @@ export async function loadDocument(
         },
       };
     }
+    case "delivery-note": {
+      const found = await getDelivery(tx, id);
+      if (!found) return null;
+      const { note: d, sale, lines, proofs } = found;
+      const open = d.status === "preparing" || d.status === "on_the_way";
+      // A share of what the sale's line came to, so a discount is counted.
+      const value = (l: (typeof lines)[number]) => (n(l.total) * n(l.quantity)) / n(l.sold);
+      const keep = d.receivedBy != null;
+      return {
+        head: await letterhead(tx, orgId, d.branchId),
+        doc: {
+          title: "Delivery Note",
+          number: d.number,
+          date: fmtDate(d.deliverOn),
+          format: "a4",
+          stamp: d.status === "not_delivered" ? "Not delivered" : undefined,
+          copies: open ? ["Customer's copy", "Shop's copy, to be signed"] : undefined,
+          party: { label: "Deliver to", name: d.deliverTo, lines: [d.address, d.phone].filter(Boolean) as string[] },
+          meta: [
+            ["Sale or invoice", saleNumber(sale.id, sale.etimsInvoiceNo)], ["Driver", [d.driver, d.vehicle].filter(Boolean).join(" · ") || "—"],
+            ...(open ? [] : ([["Status", DELIVERY_STATUS[d.status as DeliveryStatus] ?? d.status], ["Closed", fmtDateTime(d.closedAt)]] as [string, string][])),
+            ...(keep ? ([["Received by", d.receivedBy]] as [string, string][]) : []),
+          ],
+          columns: [
+            { key: "item", label: "Item" }, { key: "qty", label: "Sent", align: "right" },
+            ...(range.prices ? [{ key: "amount", label: "Value", align: "right" as const }] : []),
+            { key: "kept", label: "Received", align: "right" },
+          ],
+          rows: lines.map((l) => ({ item: l.name, qty: `${qty(l.quantity)} ${l.unit ?? ""}`.trim(), amount: money(value(l)), kept: l.accepted == null ? "" : qty(l.accepted) })),
+          totals: range.prices ? [["Value of goods sent", kes(lines.reduce((t, l) => t + value(l), 0))]] : [],
+          notes: [d.note, d.outcomeNote, "This is not an invoice or a receipt."].filter(Boolean).join("\n"),
+          signatures: keep && proofs.length ? [] : ["Delivered by", "Received in good order by"],
+          images: proofs.map((p) => ({ label: p.kind === "photo" ? "Signed paper" : "Customer's signature", src: p.image })),
+        },
+      };
+    }
     case "sale": {
       const [s] = await tx.select().from(sales).where(eq(sales.id, id)).limit(1);
       if (!s) return null;
@@ -385,27 +438,20 @@ export async function loadDocument(
         : s.buyerPin ? await tx.select().from(customers).where(and(eq(customers.kraPin, s.buyerPin), eq(customers.active, true))).limit(1) : [];
       const owedNow = n(s.onAccount) - n(s.paidOnAccount);
       const head = await letterhead(tx, orgId, s.branchId);
-      const kind = as === "invoice" || as === "delivery" ? as : "receipt";
+      const kind = as === "invoice" ? as : "receipt";
       const isCredit = s.status === "credit_note";
-      const title = isCredit ? "Credit Note" : kind === "invoice" ? (head.vatRegistered ? "Tax Invoice" : "Invoice") : kind === "delivery" ? "Delivery Note" : "Sales Receipt";
-      const number = s.etimsInvoiceNo ? `INV-${String(s.etimsInvoiceNo).padStart(6, "0")}` : `S-${s.id.slice(0, 8).toUpperCase()}`;
+      // Only an invoice KRA has signed is a tax invoice.
+      const signed = s.etimsStatus === "signed";
+      const title = isCredit ? "Credit Note" : kind === "invoice" ? (head.vatRegistered && signed ? "Tax Invoice" : "Invoice") : "Sales Receipt";
+      const formal = kind === "invoice";
+      const copy = formal && signed && s.originalPrintedAt != null;
+      const [orig] = s.originalSaleId ? await tx.select({ id: sales.id, no: sales.etimsInvoiceNo, soldAt: sales.soldAt }).from(sales).where(eq(sales.id, s.originalSaleId)).limit(1) : [];
+      const discounted = formal && lines.some((l) => n(l.discount) > 0);
+      const number = saleNumber(s.id, s.etimsInvoiceNo);
       const party = s.buyerName || s.buyerPin || cust
-        ? { label: kind === "delivery" ? "Deliver to" : "Bill to", name: cust?.name ?? s.buyerName ?? "Customer", lines: [cust?.address, cust?.phone && `0${cust.phone.slice(3)}`, s.buyerPin && `KRA PIN ${s.buyerPin}`].filter(Boolean) as string[] }
+        ? { label: "Bill to", name: cust?.name ?? s.buyerName ?? "Customer", lines: [cust?.address, cust?.phone && `0${cust.phone.slice(3)}`, s.buyerPin && `KRA PIN ${s.buyerPin}`].filter(Boolean) as string[] }
         : undefined;
       const etims = s.etimsReceipt as { rcptSign?: string; intrlData?: string; sdcId?: string } | null;
-      if (kind === "delivery") {
-        return {
-          head,
-          doc: {
-            title, number: `DN-${number}`, date: fmtDateTime(s.soldAt), format: "a4", party,
-            meta: [["Invoice", number]],
-            columns: [{ key: "item", label: "Item" }, { key: "qty", label: "Qty", align: "right" }, { key: "check", label: "Received ✓", align: "right" }],
-            rows: lines.map((l) => ({ item: l.name, qty: qty(l.quantity), check: "" })),
-            totals: [["Items", String(lines.reduce((t, l) => t + n(l.quantity), 0))]],
-            signatures: ["Delivered by", "Received in good order by (name, ID, signature)"],
-          },
-        };
-      }
       return {
         head,
         doc: {
@@ -414,15 +460,23 @@ export async function loadDocument(
           date: fmtDateTime(s.soldAt),
           format: kind === "receipt" ? "receipt" : "a4",
           party,
+          stamp: copy ? "Copy" : (formal || isCredit) && !signed && s.etimsStatus !== "not_required" ? `Not ${s.etimsStatus === "rejected" ? "" : "yet "}signed by KRA. This is not a tax ${isCredit ? "credit note" : "invoice"}.` : undefined,
+          original: formal && signed && !copy,
           meta: [
+            ...(orig ? ([["For invoice", `${saleNumber(orig.id, orig.no)} of ${fmtDate(orig.soldAt)}`]] as [string, string][]) : []),
             ["Paid by", pays.map((p) => `${p.method.toUpperCase()} ${money(p.amount)}${p.providerRef ? ` (${p.providerRef})` : ""}`).join(", ") || "—"],
             ["KRA eTIMS", s.etimsStatus === "signed" ? `Signed${etims?.sdcId ? ` · ${etims.sdcId}` : ""}` : s.etimsStatus === "pending" ? "Pending signature" : s.etimsStatus],
             ...(n(s.onAccount) > 0 && kind === "invoice"
               ? ([["Due date", fmtDate(s.dueDate)], ["Amount due", owedNow > 0.005 ? kes(owedNow) : "Paid in full"]] as [string, string][])
               : []),
           ],
-          columns: [{ key: "item", label: "Item" }, { key: "qty", label: "Qty", align: "right" }, { key: "price", label: "Price", align: "right" }, { key: "amount", label: "Amount", align: "right" }],
-          rows: lines.map((l) => ({ item: `${l.name} (${l.taxType})`, qty: qty(l.quantity), price: money(l.unitPrice), amount: money(l.total) })),
+          columns: [
+            { key: "item", label: "Item" }, { key: "qty", label: "Qty", align: "right" }, { key: "price", label: "Price", align: "right" },
+            ...(discounted ? [{ key: "discount", label: "Discount", align: "right" as const }] : []),
+            ...(formal ? [{ key: "tax", label: "Tax", align: "right" as const }] : []),
+            { key: "amount", label: "Amount", align: "right" },
+          ],
+          rows: lines.map((l) => ({ item: formal ? l.name : `${l.name} (${l.taxType})${n(l.discount) > 0 ? `, less ${money(l.discount)}` : ""}`, qty: qty(l.quantity), price: money(l.unitPrice), discount: n(l.discount) > 0 ? money(l.discount) : "", tax: taxLabel(l.taxType), amount: money(l.total) })),
           totals: [["Taxable", money(s.totalTaxable)], ["VAT", money(s.totalTax)], [isCredit ? "Credit total" : "Total", money(s.total)]],
           notes: etims?.rcptSign ? `eTIMS receipt signature: ${etims.rcptSign}` : null,
           signatures: kind === "invoice" ? ["Issued by", "Customer"] : [],

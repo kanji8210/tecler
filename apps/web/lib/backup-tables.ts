@@ -4,6 +4,8 @@ import { PgTable, getTableConfig, schema } from "@tecler/db";
 export const NOT_IN_BACKUP = new Set([
   "core.integrations", "core.events", "core.document_counters", "core.devices", "core.backups", "core.coupon_redemptions",
   "core.platform_audit", "inventory.demand_forecasts", "pos.invoice_counters", "pos.payment_requests",
+  // Pictures don't fit in a spreadsheet. The notes themselves, with who received the goods, are copied.
+  "pos.delivery_proofs",
 ]);
 /** Never copied, or the same in every row. */
 const HIDDEN_COLUMNS = new Set(["org_id", "pin_hash"]);
