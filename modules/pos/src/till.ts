@@ -2,7 +2,7 @@
  * Till work that needs the server: shifts with cash-up (the Z-report) and refunds.
  */
 import { computeSaleTotals, round2 } from "@tecler/core";
-import { allocateDocNo, and, desc, eq, saleLines, sales, shifts, sql, user, type TenantTx } from "@tecler/db";
+import { allocateDocNo, and, customerPaymentAllocations, customerPayments, customers, desc, eq, saleLines, sales, shifts, sql, user, type TenantTx } from "@tecler/db";
 import type { SQL } from "drizzle-orm";
 import { z } from "zod";
 import { recordSale } from "./server";
@@ -200,7 +200,8 @@ export const REFUND_METHODS = ["cash", "mpesa", "card"] as const;
 export const refundInput = z.object({
   saleId: z.string().uuid(),
   lines: z.array(z.object({ lineNo: z.number().int().positive(), quantity: z.number().nonnegative() })).min(1),
-  method: z.enum(REFUND_METHODS),
+  /** Left out for an invoice on a customer's account: that always comes off what they owe. */
+  method: z.enum(REFUND_METHODS).optional(),
   /** M-Pesa code or card reversal reference for the money sent back. */
   reference: z.string().trim().max(80).optional().nullable(),
   reason: z.string().trim().min(3, "Say why the customer is returning the goods").max(300),
@@ -250,12 +251,13 @@ export async function createRefund(
   orgId: string,
   raw: RefundInput,
   by: { userId: string; refundMax: number; deviceId?: string; now?: Date },
-): Promise<{ id: string; total: number }> {
+): Promise<{ id: string; total: number; account: AccountCredit | null }> {
   const input = refundInput.parse(raw);
-  const [sale] = await tx.select().from(sales).where(eq(sales.id, input.saleId)).limit(1);
+  // Locked, so two people can't refund the same goods at once.
+  const [sale] = await tx.select().from(sales).where(eq(sales.id, input.saleId)).limit(1).for("update");
   if (!sale) throw new TillError("That sale doesn't exist.");
   if (sale.status !== "completed") throw new TillError("Only a completed sale can be refunded.");
-  if (n(sale.onAccount) > 0) throw new TillError("This sale is on a customer's account. Refunds against account invoices aren't available yet.");
+  const onAccount = n(sale.onAccount) > 0;
 
   const all = await tx.select().from(saleLines).where(eq(saleLines.saleId, sale.id)).orderBy(saleLines.lineNo);
   const left = new Map((await refundableLines(tx, sale.id)).map((l) => [l.lineNo, l]));
@@ -281,7 +283,8 @@ export async function createRefund(
   });
   const total = computeSaleTotals(lines).total;
   if (total > by.refundMax) throw new TillError(`This refund of KES ${total.toLocaleString("en-KE")} is over your limit of KES ${by.refundMax.toLocaleString("en-KE")}. Ask a manager.`);
-  if (input.method !== "cash" && !input.reference) throw new TillError("Enter the M-Pesa code or card reference for the money sent back.");
+  if (!onAccount && !input.method) throw new TillError("Choose how the money goes back.");
+  if (!onAccount && input.method !== "cash" && !input.reference) throw new TillError("Enter the M-Pesa code or card reference for the money sent back.");
 
   const id = crypto.randomUUID();
   await recordSale(tx, orgId, by.deviceId ?? "back-office", {
@@ -292,9 +295,55 @@ export async function createRefund(
     buyerName: sale.buyerName,
     originalSaleId: sale.id,
     lines,
-    payments: [{ method: input.method, amount: total, providerRef: input.reference?.toUpperCase() || undefined }],
+    payments: [onAccount ? { method: "credit", amount: total } : { method: input.method!, amount: total, providerRef: input.reference?.toUpperCase() || undefined }],
   }, by.userId);
-  return { id, total };
+  return { id, total, account: onAccount ? await creditAccount(tx, sale, id, total) : null };
+}
+
+export interface AccountCredit {
+  customerName: string;
+  /** Still owed on this invoice. */
+  stillOwed: number;
+  /** Money already paid for the returned goods, now free for the customer's other invoices. */
+  freed: number;
+}
+
+/**
+ * Take a credit note off the invoice it belongs to. Money the customer had already paid for
+ * the returned goods goes back to being unused on their payments, newest first, so it can
+ * settle another invoice.
+ */
+async function creditAccount(tx: TenantTx, sale: typeof sales.$inferSelect, creditNoteId: string, total: number): Promise<AccountCredit> {
+  const [before] = await rows(tx, sql`select coalesce(sum(on_account), 0) as credited from pos.sales where original_sale_id = ${sale.id} and status = 'credit_note'`);
+  const room = round2(n(sale.onAccount) - n(before?.credited));
+  // Returning a discounted line in parts can round a cent or two over the invoice.
+  if (total > room + 0.05) throw new TillError(`Only KES ${room.toLocaleString("en-KE")} of this invoice is on the customer's account.`);
+  const credit = Math.min(total, room);
+  await tx.update(sales).set({ customerId: sale.customerId, onAccount: credit.toFixed(2) }).where(eq(sales.id, creditNoteId));
+
+  const freed = Math.max(0, round2(credit - (n(sale.onAccount) - n(sale.paidOnAccount))));
+  let left = freed;
+  if (left > 0) {
+    const paid = await tx
+      .select({ id: customerPaymentAllocations.id, amount: customerPaymentAllocations.amount })
+      .from(customerPaymentAllocations)
+      .innerJoin(customerPayments, eq(customerPayments.id, customerPaymentAllocations.paymentId))
+      .where(eq(customerPaymentAllocations.saleId, sale.id))
+      .orderBy(desc(customerPayments.receivedOn), desc(customerPayments.createdAt));
+    for (const a of paid) {
+      if (left <= 0) break;
+      const take = Math.min(left, n(a.amount));
+      const keep = round2(n(a.amount) - take);
+      if (keep > 0) await tx.update(customerPaymentAllocations).set({ amount: keep.toFixed(2) }).where(eq(customerPaymentAllocations.id, a.id));
+      else await tx.delete(customerPaymentAllocations).where(eq(customerPaymentAllocations.id, a.id));
+      left = round2(left - take);
+    }
+    if (left > 0) throw new TillError("The payments on this invoice don't add up. Check the customer's payments before you credit it.");
+  }
+  const settled = round2(n(sale.paidOnAccount) + credit - freed);
+  await tx.update(sales).set({ paidOnAccount: settled.toFixed(2) }).where(eq(sales.id, sale.id));
+  const [c] = sale.customerId ? await tx.select({ name: customers.name }).from(customers).where(eq(customers.id, sale.customerId)).limit(1) : [];
+  return { customerName: c?.name ?? sale.buyerName ?? "the customer", stillOwed: round2(n(sale.onAccount) - settled), freed };
 }
 
 /** For the till: the cashier's name, so receipts and Z-reports can say who served. */

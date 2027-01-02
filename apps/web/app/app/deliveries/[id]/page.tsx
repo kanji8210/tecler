@@ -24,6 +24,8 @@ export default async function Delivery({ params }: { params: Promise<{ id: strin
   const open = d.status === "preparing" || d.status === "on_the_way";
   const received = d.status === "delivered" || d.status === "differences";
   const more = left.some((l) => l.left > 0);
+  // What the customer turned down on this trip, filled in for them on the sale's return form.
+  const refused = received ? lines.filter((l) => Number(l.accepted) < Number(l.quantity)).map((l) => `${l.lineNo}:${Number(l.quantity) - Number(l.accepted)}`).join(",") : "";
   const facts: [string, string][] = [
     ["Deliver to", d.deliverTo], ["Address", d.address], ["Phone", d.phone ?? "—"], ["Deliver on", fmtDate(d.deliverOn)],
     ["Driver", d.driver ?? "—"], ["Vehicle", d.vehicle ?? "—"],
@@ -109,13 +111,11 @@ export default async function Delivery({ params }: { params: Promise<{ id: strin
           <h2 className="font-display text-lg font-bold">Goods the customer is still waiting for</h2>
           <p>{left.filter((l) => l.left > 0).map((l) => `${l.left} × ${l.name}`).join(", ")}</p>
           <p className="text-muted">
-            {Number(sale.onAccount) > 0
-              ? "If the customer doesn't want them, a credit note is needed. Credit notes on account invoices aren't available in TECLER yet."
-              : "If the customer doesn't want them, refund those items from the sale. That makes the credit note and puts them back in stock. Then write off anything broken."}
+            If the customer doesn&apos;t want them, {Number(sale.onAccount) > 0 ? "credit them on the invoice. That takes them off what the customer owes" : "refund them from the sale. That makes the credit note"} and puts them back in stock. Then write off anything broken.
           </p>
           <div className="flex gap-4">
             {canDeliver && <Link className="text-teal underline" href={`/app/deliveries/new?sale=${sale.id}`}>Deliver the rest</Link>}
-            {Number(sale.onAccount) === 0 && <Link className="text-teal underline" href={`/app/sales/${sale.id}`}>Refund from the sale</Link>}
+            {can(shop, "pos.refund") && <Link className="text-teal underline" href={`/app/sales/${sale.id}?back=${refused}#return`}>{Number(sale.onAccount) > 0 ? "Credit what was refused" : "Refund what was refused"}</Link>}
           </div>
         </Card>
       )}

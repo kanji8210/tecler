@@ -13,7 +13,7 @@ import { cn, kes } from "@/lib/utils";
 
 export const dynamic = "force-dynamic";
 
-export default async function Sale({ params }: { params: Promise<{ id: string }> }) {
+export default async function Sale({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ back?: string }> }) {
   const shop = await requirePermission("pos.reports");
   const { id } = await params;
   const access = salesAccess(shop);
@@ -24,6 +24,12 @@ export default async function Sale({ params }: { params: Promise<{ id: string }>
   // Sellers only open their own sales.
   if (!sale || (access.ownOnly && sale.cashierId !== shop.userId)) notFound();
   const refund = sale.status === "credit_note";
+  const onAccount = sale.onAccount > 0;
+  // Coming from a delivery where the customer refused something: ?back=1:2 means 2 of line 1.
+  const back = new Map(((await searchParams).back ?? "").split(",").map((p) => p.split(":").map(Number) as [number, number]));
+  const sixMonthsAgo = new Date();
+  sixMonthsAgo.setMonth(sixMonthsAgo.getMonth() - 6);
+  const old = sale.soldAt < sixMonthsAgo;
 
   return (
     <div className="mx-auto flex max-w-4xl flex-col gap-6">
@@ -86,18 +92,19 @@ export default async function Sale({ params }: { params: Promise<{ id: string }>
       )}
 
       {refundable.some((l) => l.left > 0) && (
-        <Card className="flex flex-col gap-4">
+        <Card id="return" className="flex flex-col gap-4">
           <div>
-            <h2 className="font-display text-lg font-semibold">Refund items</h2>
-            <p className="text-sm text-muted">Enter how many of each item the customer brought back. They go back into stock and a credit note is recorded against this sale. Your limit is {shop.limits.refundMax >= Number.MAX_SAFE_INTEGER ? "unlimited" : kes(shop.limits.refundMax)}.</p>
+            <h2 className="font-display text-lg font-semibold">{onAccount ? "Return goods on account" : "Refund items"}</h2>
+            {old && <p className="text-sm font-semibold text-red-700">This sale is more than six months old. Kenyan VAT law normally allows a credit note only within six months of the invoice. Ask your accountant first.</p>}
+            <p className="text-sm text-muted">Enter how many of each item {onAccount ? "the customer refused or brought back" : "the customer brought back"}. They go back into stock and a credit note is recorded against this sale. {onAccount && "The amount comes off what the customer owes. Anything they had already paid for these items is kept for their other invoices. Write off anything broken afterwards. "}Your limit is {shop.limits.refundMax >= Number.MAX_SAFE_INTEGER ? "unlimited" : kes(shop.limits.refundMax)}.</p>
           </div>
-          <ActionForm action={refundAction} submit="Record refund" pendingLabel="Refunding…">
+          <ActionForm action={refundAction} submit={onAccount ? "Record credit note" : "Record refund"} pendingLabel="Saving…">
             <input type="hidden" name="saleId" value={sale.id} />
             {refundable.map((l) => (
-              <Field key={l.lineNo} label={`${l.name} (${l.left} of ${l.sold} left, ${kes(l.unitPrice)} each)`} name={`qty_${l.lineNo}`} type="number" min={0} max={l.left} step="any" defaultValue="0" disabled={l.left <= 0} className="sm:col-span-2" />
+              <Field key={l.lineNo} label={`${l.name} (${l.left} of ${l.sold} left, ${kes(l.unitPrice)} each)`} name={`qty_${l.lineNo}`} type="number" min={0} max={l.left} step="any" defaultValue={Math.max(0, Math.min(back.get(l.lineNo) || 0, l.left))} disabled={l.left <= 0} className="sm:col-span-2" />
             ))}
-            <SelectField label="Money goes back by" name="method" options={[{ value: "cash", label: "Cash" }, { value: "mpesa", label: "M-Pesa" }, { value: "card", label: "Card reversal" }]} defaultValue={sale.payments[0]?.method === "mpesa" ? "mpesa" : sale.payments[0]?.method === "card" ? "card" : "cash"} />
-            <Field label="M-Pesa code or card reference" name="reference" placeholder="Needed for M-Pesa and card" />
+            {!onAccount && <SelectField label="Money goes back by" name="method" options={[{ value: "cash", label: "Cash" }, { value: "mpesa", label: "M-Pesa" }, { value: "card", label: "Card reversal" }]} defaultValue={sale.payments[0]?.method === "mpesa" ? "mpesa" : sale.payments[0]?.method === "card" ? "card" : "cash"} />}
+            {!onAccount && <Field label="M-Pesa code or card reference" name="reference" placeholder="Needed for M-Pesa and card" />}
             <Field label="Why is it coming back?" name="reason" required minLength={3} className="sm:col-span-2" placeholder="For example: expired, wrong size, damaged" />
           </ActionForm>
         </Card>

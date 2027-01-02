@@ -4,9 +4,10 @@ import { migrate } from "drizzle-orm/pglite/migrator";
 import { fileURLToPath } from "node:url";
 import { beforeAll, describe, expect, it } from "vitest";
 import { branches, customerPayments, customers, eq, payments, sales, schema, sql, withTenant } from "@tecler/db";
+import { createRefund } from "@tecler/module-pos/till";
 import { createProduct, recordMovement, stockLevels } from "@tecler/module-inventory/server";
 import {
-  applyCustomerPaymentOnAccount, createCustomer, createCustomerInvoice, customerBalance, customerStatement, isDuplicatePhone, listCustomerInvoices,
+  applyCustomerPaymentOnAccount, createCustomer, createCustomerInvoice, customerBalance, customerStatement, isDuplicatePhone, listCustomerInvoices, listCustomerPayments,
   receivablesAgeing, recordCustomerPayment, voidCustomerPayment,
 } from "../src/server";
 import { customerInput } from "../src/index";
@@ -137,6 +138,41 @@ describe("customer invoices, payments and what customers owe", () => {
     expect(st.entries.filter((e) => e.kind === "payment").map((e) => e.number)).toEqual(["RCT-00001", "RCT-00003"]);
     expect(st.closing).toBe(-61);
     expect(st.ageing!.balance).toBe(-61);
+  });
+
+  it("takes returned goods off what the customer owes, and frees money already paid for them", async () => {
+    const cafe = (await run((tx) => createCustomer(tx, "org_a", { name: "Java Corner", creditLimit: 10000 }, undefined, true))).id;
+    const inv = await run((tx) => createCustomerInvoice(tx, "org_a", { branchId, customerId: cafe, lines: [{ productId: sugar, quantity: 10, unitPrice: 100 }] }));
+    const giveBack = (quantity: number, refundMax = 1e9) => run((tx) => createRefund(tx, "org_a", { saleId: inv.id, lines: [{ lineNo: 1, quantity }], reason: "Torn bags" }, { userId: "u", refundMax }));
+    const stock = async () => (await run((tx) => stockLevels(tx, branchId))).get(sugar)!;
+    const start = await stock();
+
+    await expect(giveBack(2, 100)).rejects.toThrow("over your limit");
+    expect((await giveBack(2)).account).toEqual({ customerName: "Java Corner", stillOwed: 800, freed: 0 });
+    expect(await stock()).toBe(start + 2);
+    expect(await run((tx) => customerBalance(tx, cafe))).toBe(800);
+
+    const p1 = await run((tx) => recordCustomerPayment(tx, "org_a", { customerId: cafe, receivedOn: "2027-01-02", method: "cash", amount: 300 }));
+    const p2 = await run((tx) => recordCustomerPayment(tx, "org_a", { customerId: cafe, receivedOn: "2027-01-03", method: "cash", amount: 400 }));
+    // 100 still owed and 300 comes back: 200 of the newest payment is free again.
+    expect((await giveBack(3)).account).toEqual({ customerName: "Java Corner", stillOwed: 0, freed: 200 });
+    expect(await run((tx) => customerBalance(tx, cafe))).toBe(-200);
+    const pays = await run((tx) => listCustomerPayments(tx, { customerId: cafe }));
+    expect(Object.fromEntries(pays.map((p) => [p.id, Number(p.allocated)]))).toEqual({ [p1.id]: 300, [p2.id]: 200 });
+    await expect(giveBack(6)).rejects.toThrow("Only 5");
+
+    const [row] = await run((tx) => listCustomerInvoices(tx, { customerId: cafe }));
+    expect(row).toMatchObject({ onAccount: "1000.00", paidOnAccount: "1000.00", credited: "500.00" });
+    const st = await run((tx) => customerStatement(tx, cafe, { from: "2000-01-01", to: "2099-12-31" }));
+    expect(st.entries.filter((e) => e.kind === "credit").map((e) => [e.amount, e.detail])).toEqual([[-200, `Goods returned from ${inv.number}`], [-300, `Goods returned from ${inv.number}`]]);
+    expect(st.closing).toBe(-200);
+    expect(st.ageing!.balance).toBe(-200);
+
+    // The freed money pays the next invoice, and voiding a payment still adds up.
+    await run((tx) => createCustomerInvoice(tx, "org_a", { branchId, customerId: cafe, lines: [{ productId: sugar, quantity: 2, unitPrice: 100 }] }));
+    expect(await run((tx) => applyCustomerPaymentOnAccount(tx, "org_a", p2.id))).toEqual({ allocated: 200, onAccount: 0 });
+    await run((tx) => voidCustomerPayment(tx, p2.id));
+    expect(await run((tx) => customerBalance(tx, cafe))).toBe(400);
   });
 
   it("keeps customer payments inside their own shop", async () => {

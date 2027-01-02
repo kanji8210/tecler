@@ -22,7 +22,7 @@ A Kenyan duka or mini-mart needs to buy, receive, store, sell, account for losse
 | **Till receipts** | Receipts print from the till on 58mm or 80mm rolls, built from the sale saved on the device so they print offline. Auto-print after each sale, reprint the last receipt (marked as a copy), and a test print. |
 | **Barcode scanning** | USB and Bluetooth scanners (keyboard mode) at the till and in the product form; the phone camera in Chrome on Android, ChromeOS and Mac. |
 | **Shifts and cash-up** | `Z-00001`: the cashier starts a shift with the float, and ends it with the cash counted once queued sales have synced. The Z-report shows sales, refunds, takings by method, cash expected, counted and short or over, and prints on the till roll or from Sales, Shifts. Managers and supervisors can close a shift left open. |
-| **Refunds** | From a sale's page, refund some or all of each item, by cash, M-Pesa (with the code) or card reversal, with a reason. Checks what's left to refund and the person's refund limit; stock goes back and a credit note is recorded. Tills can no longer push a credit note without refund rights. |
+| **Refunds** | From a sale's page, refund some or all of each item, by cash, M-Pesa (with the code) or card reversal, with a reason. Checks what's left to refund and the person's refund limit; stock goes back and a credit note is recorded. For an invoice on a customer's account the credit note comes off what they owe; money already paid for the goods is freed for their other invoices. Tills can no longer push a credit note without refund rights. |
 | **Product import** | CSV from Excel or Google Sheets: name, barcode, price, cost, tax type (letters, "16%", "exempt"...), unit, section, opening stock and reorder level. Each row is checked first, with problems listed by line. Products already in TECLER are updated, not duplicated, and their stock is left alone. |
 | **Documents** | Printable (and "Save as PDF") documents with the shop letterhead: Local Purchase Order, Goods Received Note, Goods Return / Debit Note, Stock Write-off Note, Staff Charge Note, and for every sale a thermal 80mm receipt, A4 invoice, credit note and its delivery notes. An invoice is only titled “Tax Invoice” once KRA has signed it; the first print of a signed invoice is the original and later ones say “Copy”. Credit notes quote the original invoice. Numbers are gapless per shop and type. |
 
@@ -43,9 +43,9 @@ Kenya's Employment Act (section 19) only allows a wage deduction for loss or dam
 - **Write-off approvals** above an amount set by the owner.
 
 ### 2. Selling
-- **Refunds at the till** (refunds are in the back office now) and refunds of invoices on a customer's account.
+- **Refunds at the till** (refunds are in the back office now).
 - **Shifts, more**: cash drops during the shift, counting M-Pesa against the statement, a blind count option, and charging a shortage to the cashier in one step.
-- **Credit sales at the till**: invoices on credit, payments received, ageing and statements are done in the back office; the till still needs a customer picker so a "credit" payment lands on the customer's account. Returns against an invoice also need to come off the customer's balance.
+- **Credit sales at the till**: invoices on credit, payments received, ageing and statements are done in the back office; the till still needs a customer picker so a "credit" payment lands on the customer's account.
 - **Quotations and pro-forma invoices** that turn into a sale.
 - **Price lists and promotions**: wholesale prices, quantity breaks, happy hour, loyalty points.
 - **Direct printing** to Android POS terminals' built-in printers, opening the cash drawer without a receipt, and barcode labels.

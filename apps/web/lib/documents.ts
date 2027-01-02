@@ -1,7 +1,7 @@
 import "server-only";
 import {
   and, branches, customers, eq, goodsReceiptLines, goodsReceipts, orgSettings, organization, payments, products, purchaseOrderLines, purchaseOrders,
-  saleLines, sales, staffCharges, stockAdjustmentLines, stockAdjustments, supplierReturnLines, supplierReturns, suppliers, user, type TenantTx,
+  saleLines, sales, sql, staffCharges, stockAdjustmentLines, stockAdjustments, supplierReturnLines, supplierReturns, suppliers, user, type TenantTx,
 } from "@tecler/db";
 import { ADJUSTMENT_REASONS } from "@tecler/module-inventory";
 import { PAYMENT_METHODS, RETURN_REASONS } from "@tecler/module-procurement";
@@ -160,10 +160,10 @@ export async function loadDocument(
           format: "a4",
           party: await customerParty(tx, st.customer.id, "Customer"),
           meta: [["Payment terms", `${st.customer.paymentTermsDays} days`], ["Opening balance", kes(st.opening)]],
-          columns: [{ key: "date", label: "Date" }, { key: "doc", label: "Document" }, { key: "detail", label: "Details" }, { key: "charge", label: "Invoiced", align: "right" }, { key: "paid", label: "Paid", align: "right" }, { key: "balance", label: "Balance", align: "right" }],
+          columns: [{ key: "date", label: "Date" }, { key: "doc", label: "Document" }, { key: "detail", label: "Details" }, { key: "charge", label: "Invoiced", align: "right" }, { key: "paid", label: "Paid / credited", align: "right" }, { key: "balance", label: "Balance", align: "right" }],
           rows: st.entries.map((e) => ({
             date: fmtDate(e.date),
-            doc: `${e.kind === "invoice" ? "Invoice" : "Payment"} ${e.number}`,
+            doc: `${{ invoice: "Invoice", payment: "Payment", credit: "Credit note" }[e.kind]} ${e.number}`,
             detail: e.kind === "payment" ? e.detail.replace(/^(\w+)/, (m) => RECEIPT_METHODS[m as keyof typeof RECEIPT_METHODS] ?? m) : e.detail.replace(/^Due (.+)$/, (_m, d: string) => `Due ${fmtDate(d)}`),
             charge: e.amount > 0 ? kes(e.amount) : "",
             paid: e.amount < 0 ? kes(-e.amount) : "",
@@ -436,6 +436,10 @@ export async function loadDocument(
       const [cust] = s.customerId
         ? await tx.select().from(customers).where(eq(customers.id, s.customerId)).limit(1)
         : s.buyerPin ? await tx.select().from(customers).where(and(eq(customers.kraPin, s.buyerPin), eq(customers.active, true))).limit(1) : [];
+      const [back] = n(s.onAccount) > 0 && s.status === "completed"
+        ? await tx.select({ total: sql<string>`coalesce(sum(${sales.onAccount}), 0)` }).from(sales).where(and(eq(sales.originalSaleId, s.id), eq(sales.status, "credit_note")))
+        : [];
+      const credited = n(back?.total);
       const owedNow = n(s.onAccount) - n(s.paidOnAccount);
       const head = await letterhead(tx, orgId, s.branchId);
       const kind = as === "invoice" ? as : "receipt";
@@ -464,10 +468,10 @@ export async function loadDocument(
           original: formal && signed && !copy,
           meta: [
             ...(orig ? ([["For invoice", `${saleNumber(orig.id, orig.no)} of ${fmtDate(orig.soldAt)}`]] as [string, string][]) : []),
-            ["Paid by", pays.map((p) => `${p.method.toUpperCase()} ${money(p.amount)}${p.providerRef ? ` (${p.providerRef})` : ""}`).join(", ") || "—"],
+            [isCredit ? "Given back by" : "Paid by", isCredit && n(s.onAccount) > 0 ? `Taken off the customer's account` : pays.map((p) => `${p.method.toUpperCase()} ${money(p.amount)}${p.providerRef ? ` (${p.providerRef})` : ""}`).join(", ") || "—"],
             ["KRA eTIMS", s.etimsStatus === "signed" ? `Signed${etims?.sdcId ? ` · ${etims.sdcId}` : ""}` : s.etimsStatus === "pending" ? "Pending signature" : s.etimsStatus],
-            ...(n(s.onAccount) > 0 && kind === "invoice"
-              ? ([["Due date", fmtDate(s.dueDate)], ["Amount due", owedNow > 0.005 ? kes(owedNow) : "Paid in full"]] as [string, string][])
+            ...(n(s.onAccount) > 0 && kind === "invoice" && !isCredit
+              ? ([["Due date", fmtDate(s.dueDate)], ...(credited > 0 ? [["Less credit notes", kes(credited)]] : []), ["Amount due", owedNow > 0.005 ? kes(owedNow) : credited > 0 ? "Nothing" : "Paid in full"]] as [string, string][])
               : []),
           ],
           columns: [

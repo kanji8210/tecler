@@ -34,9 +34,9 @@ export const sales = pos.table(
     customerId: uuid("customer_id").references(() => customers.id),
     /** When an amount left on the customer's account is due. */
     dueDate: date("due_date", { mode: "string" }),
-    /** Part of the total put on the customer's account rather than paid at once. */
+    /** Part of the total put on the customer's account rather than paid at once. On a credit note: how much it took off the account. */
     onAccount: numeric("on_account", { precision: 14, scale: 2 }).notNull().default("0"),
-    /** How much of `on_account` the customer has since paid. */
+    /** How much of `on_account` has since been paid, or taken off by credit notes. */
     paidOnAccount: numeric("paid_on_account", { precision: 14, scale: 2 }).notNull().default("0"),
     /** When the original of the signed tax invoice or credit note was printed. Only one original is allowed; later prints say "Copy". */
     originalPrintedAt: timestamp("original_printed_at", { withTimezone: true }),

@@ -121,6 +121,8 @@ export async function listCustomerInvoices(tx: TenantTx, opts: { customerId?: st
       total: sales.total,
       onAccount: sales.onAccount,
       paidOnAccount: sales.paidOnAccount,
+      /** The part of paidOnAccount that came off through credit notes rather than money. */
+      credited: sql<string>`coalesce((select sum(c.on_account) from pos.sales c where c.original_sale_id = "pos"."sales"."id" and c.status = 'credit_note'), 0)`,
       etimsStatus: sales.etimsStatus,
     })
     .from(sales)
@@ -333,7 +335,7 @@ export async function receivablesAgeing(tx: TenantTx, asOf: string = kenyaToday(
 
 export interface CustomerStatementEntry {
   date: string;
-  kind: "invoice" | "payment";
+  kind: "invoice" | "payment" | "credit";
   id: string;
   number: string;
   detail: string;
@@ -342,7 +344,7 @@ export interface CustomerStatementEntry {
   balance: number;
 }
 
-/** A customer's account: invoices and payments in date order with a running balance. */
+/** A customer's account: invoices, credit notes and payments in date order with a running balance. */
 export async function customerStatement(tx: TenantTx, customerId: string, opts: { from?: string; to?: string } = {}) {
   const customer = await getCustomer(tx, customerId);
   if (!customer) throw new CrmError("Customer not found");
@@ -360,6 +362,17 @@ export async function customerStatement(tx: TenantTx, customerId: string, opts: 
     })
     .from(sales)
     .where(and(eq(sales.customerId, customerId), eq(sales.status, "completed"), gte(sales.onAccount, "0.01")));
+  const credits = await tx
+    .select({
+      id: sales.id,
+      date: sql<string>`to_char(${sales.soldAt} at time zone 'Africa/Nairobi', 'YYYY-MM-DD')`,
+      number: invoiceNumberSql,
+      invoice: sql<string>`(select case when o.etims_invoice_no is not null then 'INV-' || lpad(o.etims_invoice_no::text, 6, '0') else 'S-' || upper(left(o.id::text, 8)) end from pos.sales o where o.id = "pos"."sales"."original_sale_id")`,
+      amount: sales.onAccount,
+      at: sales.soldAt,
+    })
+    .from(sales)
+    .where(and(eq(sales.customerId, customerId), eq(sales.status, "credit_note"), gte(sales.onAccount, "0.01")));
   const pays = await tx
     .select({ id: customerPayments.id, date: customerPayments.receivedOn, number: customerPayments.number, method: customerPayments.method, ref: customerPayments.reference, amount: customerPayments.amount, at: customerPayments.createdAt })
     .from(customerPayments)
@@ -367,6 +380,7 @@ export async function customerStatement(tx: TenantTx, customerId: string, opts: 
 
   const all = [
     ...invoices.map((i) => ({ date: i.date, kind: "invoice" as const, id: i.id, number: i.number, detail: i.dueDate ? `Due ${i.dueDate}` : "", amount: Number(i.amount), at: i.at })),
+    ...credits.map((c) => ({ date: c.date, kind: "credit" as const, id: c.id, number: c.number, detail: `Goods returned from ${c.invoice}`, amount: -Number(c.amount), at: c.at })),
     ...pays.map((p) => ({ date: p.date, kind: "payment" as const, id: p.id, number: p.number, detail: [p.method, p.ref].filter(Boolean).join(" "), amount: -Number(p.amount), at: p.at })),
   ].sort((a, b) => a.date.localeCompare(b.date) || a.at.getTime() - b.at.getTime());
 
